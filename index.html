@@ -360,7 +360,16 @@ import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const BUCKET = "images";
 const DEFAULT_CATS = ["Tech","Beauty","Clothes","Home","Books","Experiences","Other"];
-const ME_KEY = "akkidellie.me";
+const ME_KEY = "wishlist.zgrfgbcoynmomqrjagqq.me";
+let sessionUserId = null;
+async function ensureSession(){
+  const { data, error } = await sb.auth.getSession();
+  if(error) throw error;
+  if(data.session){ sessionUserId = data.session.user.id; return; }
+  const result = await sb.auth.signInAnonymously();
+  if(result.error) throw result.error;
+  sessionUserId = result.data.user.id;
+}
 /* ---------- appearance (per device) ---------- */
 const MODE_KEY = "magicwish.mode";
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
@@ -532,11 +541,14 @@ async function load(){
     sb.from("reservations").select("*"),
     sb.from("themes").select("*").order("created_at")
   ]);
-  if(p.error || i.error) throw (p.error || i.error);
+  if(p.error || i.error || rv.error || th.error) throw (p.error || i.error || rv.error || th.error);
   S.people = p.data; S.items = i.data;
   S.res = {}; (rv.data || []).forEach(r => S.res[r.item_id] = r);
   S.ctheme = th.data || [];
-  if(S.me && !personById(S.me)){ S.me = null; lsSet(ME_KEY, null); }
+  const owned = S.people.filter(person => person.user_id === sessionUserId);
+  if(S.me && !owned.some(person => person.id === S.me)) S.me = null;
+  if(!S.me) S.me = owned[0]?.id || null;
+  lsSet(ME_KEY, S.me);
   S.loaded = true;
   renderAll();
 }
@@ -546,7 +558,7 @@ const scheduleReload = () => { clearTimeout(reloadT); reloadT = setTimeout(() =>
 (async () => {
   S.me = lsGet(ME_KEY);
   const timer = setTimeout(()=>{ if(!S.loaded) $("hmsg").innerHTML = `<div class="empty-state"><b>Can't reach the wishlists yet</b>Check your connection.</div>`; }, 10000);
-  try{ await load(); clearTimeout(timer); }
+  try{ await ensureSession(); await load(); clearTimeout(timer); }
   catch(e){ clearTimeout(timer); $("hmsg").innerHTML = `<div class="empty-state"><b>The wishlists aren't available right now</b>Try again in a moment.</div>`; return; }
   sb.channel("all")
     .on("postgres_changes", { event:"*", schema:"public", table:"items" }, scheduleReload)
@@ -1038,7 +1050,8 @@ function shrink(file, max, square){
 }
 async function uploadImage(blob){
   const png = blob.type === "image/png";
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2,8)}.${png ? "png" : "jpg"}`;
+  if(!sessionUserId) throw new Error("A session is required to upload images");
+  const path = `${sessionUserId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${png ? "png" : "jpg"}`;
   const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: png ? "image/png" : "image/jpeg", upsert:false });
   if(error) throw error;
   return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
@@ -1053,10 +1066,11 @@ document.addEventListener("paste", async e => {
 
 /* ---------- welcome / profile ---------- */
 function openWelcome(){
-  const others = personList();
+  const others = personList().filter(id => personById(id)?.user_id === sessionUserId);
   $("form").innerHTML = `
     <div class="grab"></div><button class="x-close" type="button" data-close aria-label="Close">✕</button>
     <div class="f-title">Welcome to magic wish</div>
+    <p class="d-meta">Profile access is saved in this browser. Clearing site data or using another device won't restore your profile.</p>
     ${others.length ? `<p class="d-meta" style="margin:0 0 10px">Already have a circle? Tap it.</p>
       <div class="pick-row">${others.map(id => `<button class="pick-person" data-pick="${esc(id)}"><div class="av">${avatarHTML(id)}</div><span>${esc(displayName(id))}</span></button>`).join("")}</div>
       <p class="d-meta" style="margin:18px 0 0">or make a new one</p>` : ``}
