@@ -1,0 +1,21 @@
+/* Existing Wishlist semantic variables; the rest of the imported UI is kept. */
+#form.account-sheet { max-height: 92vh; max-height: 92dvh; }
+.account-sheet .account-head { display: flex; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
+.account-sheet .account-head .btn { flex: none; min-width: 2.75rem; }
+.account-sheet .f-title { font-size: 1.5rem; line-height: 1.25; }
+.account-sheet .account-copy { font-size: .875rem; line-height: 1.5; color: var(--ink2); overflow-wrap: anywhere; }
+.account-sheet .field { border: 0; background: var(--card); border-radius: 1.5rem; padding: .75rem 1rem; margin-top: .75rem; }
+.account-sheet .field span { font-size: .875rem; color: var(--ink2); }
+.account-sheet .field input { min-height: 2.75rem; border-radius: 999px; }
+.account-sheet .btn { min-height: 2.75rem; border-radius: 999px; }
+.account-sheet #account-form > .btn { display: block; width: 100%; margin-top: .75rem; }
+.account-sheet .account-message { color: var(--ink); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
+.account-sheet .account-message:empty { display: none; }
+.account-sheet :is(button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.account-sheet :disabled { opacity: .6; cursor: wait; }
+.account-sheet [hidden] { display: none !important; }
+.account-entry { max-width: 100%; padding: 1rem; }
+.account-entry p { color: var(--ink2); font-size: 1rem; line-height: 1.5; }
+.account-entry .btn { min-height: 2.75rem; border-radius: 999px; white-space: normal; max-width: 100%; }
+.account-entry button { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { #form.account-sheet { transition: none; } }

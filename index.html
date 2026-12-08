@@ -11,6 +11,7 @@
 <title>magic wish</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="account-auth.css">
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -356,20 +357,13 @@
 <script type="module">
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+import { createAccountAuth } from "./account-auth.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const BUCKET = "images";
 const DEFAULT_CATS = ["Tech","Beauty","Clothes","Home","Books","Experiences","Other"];
 const ME_KEY = "wishlist.zgrfgbcoynmomqrjagqq.me";
 let sessionUserId = null;
-async function ensureSession(){
-  const { data, error } = await sb.auth.getSession();
-  if(error) throw error;
-  if(data.session){ sessionUserId = data.session.user.id; return; }
-  const result = await sb.auth.signInAnonymously();
-  if(result.error) throw result.error;
-  sessionUserId = result.data.user.id;
-}
 /* ---------- appearance (per device) ---------- */
 const MODE_KEY = "magicwish.mode";
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
@@ -381,7 +375,7 @@ function applyMode(){
 const isDark = () => { const t = document.documentElement.dataset.theme; return t === "dark" || (t === "auto" && darkMQ.matches); };
 applyMode();
 darkMQ.addEventListener?.("change", () => { applyMode(); if(S?.view) renderList(); });
-const S = { ctheme:[], res:{}, items:[], people:[], me:null, view:null, cat:"All", editing:null, draft:null, openId:null, anim:false, loaded:false };
+const S = { authenticated:false, ctheme:[], res:{}, items:[], people:[], me:null, view:null, cat:"All", editing:null, draft:null, openId:null, anim:false, loaded:false };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -535,12 +529,15 @@ const LB = new Board($("lb"), $("lw"), $("lz"), { top:118, bottom:90, fitMax:1, 
 
 /* ---------- data ---------- */
 async function load(){
+  if(!S.authenticated) return;
+  const requestingUser = sessionUserId;
   const [p, i, rv, th] = await Promise.all([
     sb.from("people").select("*"),
     sb.from("items").select("*").order("created_at", { ascending:false }),
     sb.from("reservations").select("*"),
     sb.from("themes").select("*").order("created_at")
   ]);
+  if(!S.authenticated || requestingUser !== sessionUserId) return;
   if(p.error || i.error || rv.error || th.error) throw (p.error || i.error || rv.error || th.error);
   S.people = p.data; S.items = i.data;
   S.res = {}; (rv.data || []).forEach(r => S.res[r.item_id] = r);
@@ -553,21 +550,49 @@ async function load(){
   renderAll();
 }
 let reloadT;
-const scheduleReload = () => { clearTimeout(reloadT); reloadT = setTimeout(() => load().catch(()=>{}), 250); };
-
-(async () => {
-  S.me = lsGet(ME_KEY);
-  const timer = setTimeout(()=>{ if(!S.loaded) $("hmsg").innerHTML = `<div class="empty-state"><b>Can't reach the wishlists yet</b>Check your connection.</div>`; }, 10000);
-  try{ await ensureSession(); await load(); clearTimeout(timer); }
-  catch(e){ clearTimeout(timer); $("hmsg").innerHTML = `<div class="empty-state"><b>The wishlists aren't available right now</b>Try again in a moment.</div>`; return; }
-  sb.channel("all")
+const scheduleReload = () => { if(!S.authenticated) return; clearTimeout(reloadT); reloadT = setTimeout(() => { if(S.authenticated) load().catch(()=>{}); }, 250); };
+let liveChannel = null;
+function startLiveUpdates(){
+  if(liveChannel) return;
+  liveChannel = sb.channel("all")
     .on("postgres_changes", { event:"*", schema:"public", table:"items" }, scheduleReload)
     .on("postgres_changes", { event:"*", schema:"public", table:"people" }, scheduleReload)
     .on("postgres_changes", { event:"*", schema:"public", table:"reservations" }, scheduleReload)
     .on("postgres_changes", { event:"*", schema:"public", table:"themes" }, scheduleReload)
     .subscribe();
-  document.addEventListener("visibilitychange", () => { if(!document.hidden) scheduleReload(); });
-  if(!S.me) setTimeout(openWelcome, 500);
+}
+document.addEventListener("visibilitychange", () => { if(!document.hidden) scheduleReload(); });
+const accountAuth = createAccountAuth({
+  sb, openSheet, closeSheets,
+  toggleTheme(){ lsSet(MODE_KEY, isDark() ? "light" : "dark"); applyMode(); },
+  async onReady(user, primaryProfile){
+    sessionUserId = user.id; S.me = primaryProfile; S.authenticated = true;
+    try { await load(); } catch(error) { S.authenticated = false; renderHome(); throw error; }
+    if(!S.authenticated || sessionUserId !== user.id) return;
+    startLiveUpdates();
+    const id = location.hash.slice(1);
+    if(id && id !== "profile" && personById(id) && !S.view) fallInto(id, document.querySelector(`.person[data-person="${CSS.escape(id)}"] .av`));
+  },
+  async onSignedOut(){
+    clearTimeout(reloadT);
+    sessionUserId = null; S.authenticated = false; S.me = null;
+    S.people = []; S.items = []; S.res = {}; S.ctheme = [];
+    S.view = null; S.openId = null; S.draft = null; S.bgDraft = null; S.pfDraft = null;
+    S.loaded = false; S.pfEditing = false; S.homeCount = null;
+    lsSet(ME_KEY, null);
+    $("profile").classList.remove("on"); $("home").classList.remove("pushed");
+    closeListNow(); closeSheets(); renderHome();
+    ["lw", "l-head", "pf", "detail", "pill"].forEach(id => { $(id).innerHTML = ""; });
+    if(liveChannel){ const channel = liveChannel; liveChannel = null; await sb.removeChannel(channel); }
+  },
+});
+(async () => {
+  try {
+    if(!await accountAuth.restore()) renderHome();
+  } catch(error) {
+    S.authenticated = false; renderHome();
+    toast("Couldn't load your account. Please try signing in again.");
+  }
 })();
 
 function renderAll(){
@@ -578,7 +603,16 @@ function renderAll(){
 
 /* ---------- home ---------- */
 function renderHome(){
+  if(!S.authenticated){
+    $("hw").innerHTML = ""; $("h-sub").textContent = "";
+    $("me-btn").className = "me-btn join"; $("me-btn").textContent = "Sign in";
+    $("me-btn").setAttribute("aria-label", "Sign in");
+    $("hmsg").innerHTML = `<div class="empty-state account-entry"><b>Your wishlist, wherever you are</b><p>Sign in to see everyone's wishlists.</p><button class="btn dark" id="account-open" type="button">Sign in or create an account</button></div>`;
+    $("account-open").onclick = () => openWelcome();
+    return;
+  }
   const ppl = personList();
+  $("me-btn").setAttribute("aria-label", "Your profile");
   const open = S.items.filter(i=>!i.done).length;
   $("h-sub").textContent = open ? `${open} ${open===1?"wish":"wishes"}` : "";
   const nodes = ppl.map(id => ({ id, join:false }));
@@ -796,8 +830,13 @@ window.addEventListener("load", () => setTimeout(() => {
 
 /* ---------- sheets ---------- */
 function openSheet(id){ $("scrim").classList.add("on"); $(id).classList.add("on"); }
-function closeSheets(){ ["detail","form"].forEach(id=>$(id).classList.remove("on")); $("scrim").classList.remove("on"); S.openId=null; }
-$("scrim").onclick = () => { if(S.me) closeSheets(); };
+function closeSheets(){
+  if(accountAuth.isBusy()) return;
+  ["detail","form"].forEach(id=>$(id).classList.remove("on"));
+  $("scrim").classList.remove("on"); S.openId=null;
+  if($("form").classList.contains("account-sheet")) accountAuth.closed();
+}
+$("scrim").onclick = () => closeSheets();
 
 function openDetail(id, refresh){
   const it = S.items.find(i=>i.id===id); if(!it) return;
@@ -1066,24 +1105,8 @@ document.addEventListener("paste", async e => {
 
 /* ---------- welcome / profile ---------- */
 function openWelcome(){
-  const others = personList().filter(id => personById(id)?.user_id === sessionUserId);
-  $("form").innerHTML = `
-    <div class="grab"></div><button class="x-close" type="button" data-close aria-label="Close">✕</button>
-    <div class="f-title">Welcome to magic wish</div>
-    <p class="d-meta">Profile access is saved in this browser. Clearing site data or using another device won't restore your profile.</p>
-    ${others.length ? `<p class="d-meta" style="margin:0 0 10px">Already have a circle? Tap it.</p>
-      <div class="pick-row">${others.map(id => `<button class="pick-person" data-pick="${esc(id)}"><div class="av">${avatarHTML(id)}</div><span>${esc(displayName(id))}</span></button>`).join("")}</div>
-      <p class="d-meta" style="margin:18px 0 0">or make a new one</p>` : ``}
-    <button class="av pick-av" id="pick-av" type="button">Add photo</button>
-    <label class="field"><span>Your name</span><input id="p-name" maxlength="30" placeholder="Akki"></label>
-    <div class="err" id="f-err"></div>
-    <div class="row"><button class="btn" id="p-later">Just looking</button><button class="btn dark" id="p-save">Create my circle</button></div>`;
   S.draft = null;
-  $("form").querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { S.me = b.dataset.pick; lsSet(ME_KEY, S.me); closeSheets(); renderAll(); toast(`Hi, ${displayName(S.me)}`); });
-  $("pick-av").onclick = () => { pickTarget="avatar"; $("file").click(); };
-  $("p-later").onclick = closeSheets;
-  $("p-save").onclick = () => saveProfile(true);
-  openSheet("form");
+  accountAuth.open();
 }
 /* ---------- profile screen ---------- */
 $("me-btn").onclick = () => S.me && personById(S.me) ? openProfile() : openWelcome();
@@ -1131,7 +1154,7 @@ function renderProfile(){
       </div>
       <div class="pf-sec">Appearance</div>
       <div class="seg" id="pf-mode">${[["light","☀︎ Light"],["dark","☾ Dark"],["auto","Auto"]].map(([k,l]) => `<button data-mode="${k}" class="${document.documentElement.dataset.theme === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <button class="pf-link" id="pf-out">This isn't me — switch circle</button>`;
+      <button class="pf-link" id="pf-out" type="button">Sign out</button>`;
     $("pf-back").onclick = () => closeProfile();
     $("pf-edit").onclick = () => { S.pfEditing = true; S.draft = null; S.bgDraft = { ...(p.bg || {}) }; renderProfile(); };
     $("pf-list").onclick = () => { closeProfile(); setTimeout(() => fallInto(S.me, document.querySelector(`.person[data-person="${CSS.escape(S.me)}"] .av`)), 420); };
@@ -1139,7 +1162,11 @@ function renderProfile(){
       const url = location.origin + location.pathname + "#" + S.me;
       try{ if(navigator.share) await navigator.share({ title:"magic wish", url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } }catch(e){}
     };
-    $("pf-out").onclick = () => { S.me = null; lsSet(ME_KEY, null); closeProfile(); renderAll(); setTimeout(openWelcome, 450); };
+    $("pf-out").onclick = async () => {
+      const button = $("pf-out"); button.disabled = true; button.textContent = "Signing out…";
+      try { await accountAuth.logout(); }
+      catch(error) { button.disabled = false; button.textContent = "Sign out"; toast("Couldn't sign out. Please try again."); }
+    };
     $("pf-mode").onclick = e => { const b = e.target.closest("[data-mode]"); if(!b) return; lsSet(MODE_KEY, b.dataset.mode); applyMode(); renderProfile(); if(S.view) renderList(); };
   } else {
     $("pf").innerHTML = `
@@ -1177,6 +1204,7 @@ function renderProfile(){
   }
 }
 async function saveProfile(isNew){
+  if(isNew){ accountAuth.open("register"); return; }
   const name = $("p-name").value.trim();
   if(!name){ $("f-err").textContent="Add your name"; $("p-name").focus(); return; }
   const btn = $("p-save"); btn.textContent = "Saving…"; btn.disabled = true;
@@ -1204,6 +1232,7 @@ async function saveProfile(isNew){
 /* ---------- item form ---------- */
 $("add").onclick = () => openForm(null);
 function openForm(it){
+  if(!S.authenticated || !S.me){ openWelcome(); return; }
   S.editing = it; S.draft = it?.image_url ? { remote: it.image_url } : null;
   const cats = [...new Set([...S.items.map(i=>i.category).filter(Boolean), ...DEFAULT_CATS])];
   const cur = it?.category || "";
