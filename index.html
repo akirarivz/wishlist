@@ -549,6 +549,14 @@ async function load(){
   S.loaded = true;
   renderAll();
 }
+// Public home exposes only names, avatars and wish counts, never Auth IDs.
+async function loadDirectory(){
+  const revision = sessionUserId;
+  const {data,error} = await sb.rpc("wishlist_directory");
+  if(S.authenticated || sessionUserId !== revision) return;
+  if(error){ renderHome(); $("hmsg").innerHTML = `<div class="empty-state"><b>Couldn't load circles</b><button class="btn" id="directory-retry" type="button">Try again</button></div>`; $("directory-retry").onclick = loadDirectory; return; }
+  S.people = data || []; S.items = []; renderHome();
+}
 let reloadT;
 const scheduleReload = () => { if(!S.authenticated) return; clearTimeout(reloadT); reloadT = setTimeout(() => { if(S.authenticated) load().catch(()=>{}); }, 250); };
 let liveChannel = null;
@@ -584,13 +592,14 @@ const accountAuth = createAccountAuth({
     closeListNow(); closeSheets(); renderHome();
     ["lw", "l-head", "pf", "detail", "pill"].forEach(id => { $(id).innerHTML = ""; });
     if(liveChannel){ const channel = liveChannel; liveChannel = null; await sb.removeChannel(channel); }
+    await loadDirectory();
   },
 });
 (async () => {
   try {
-    if(!await accountAuth.restore()) renderHome();
+    if(!await accountAuth.restore()){ renderHome(); await loadDirectory(); openWelcome(); }
   } catch(error) {
-    S.authenticated = false; renderHome();
+    S.authenticated = false; renderHome(); loadDirectory();
     toast("Couldn't load your account. Please try signing in again.");
   }
 })();
@@ -603,16 +612,8 @@ function renderAll(){
 
 /* ---------- home ---------- */
 function renderHome(){
-  if(!S.authenticated){
-    $("hw").innerHTML = ""; $("h-sub").textContent = "";
-    $("me-btn").className = "me-btn join"; $("me-btn").textContent = "Sign in";
-    $("me-btn").setAttribute("aria-label", "Sign in");
-    $("hmsg").innerHTML = `<div class="empty-state account-entry"><b>Your wishlist, wherever you are</b><p>Sign in to see everyone's wishlists.</p><button class="btn dark" id="account-open" type="button">Sign in or create an account</button></div>`;
-    $("account-open").onclick = () => openWelcome();
-    return;
-  }
   const ppl = personList();
-  $("me-btn").setAttribute("aria-label", "Your profile");
+  $("me-btn").setAttribute("aria-label", S.authenticated ? "Your profile" : "Sign in or register");
   const open = S.items.filter(i=>!i.done).length;
   $("h-sub").textContent = open ? `${open} ${open===1?"wish":"wishes"}` : "";
   const nodes = ppl.map(id => ({ id, join:false }));
@@ -628,7 +629,7 @@ function renderHome(){
     const style = `left:${x}px;top:${y}px;width:${w}px;--d:${(.55 + r()*.9).toFixed(2)};--r:0;animation-delay:${i*60}ms`;
     const bob = `style="animation-delay:-${(r()*6).toFixed(2)}s"`;
     if(nd.join) return `<button class="card person setup" data-join="1" style="${style}"><div class="bob" ${bob}><div class="av" style="width:${size}px;height:${size}px">+</div><div class="pn">Join</div><div class="pc">add your circle</div></div></button>`;
-    const n = S.items.filter(it => it.person_id === nd.id && !it.done).length;
+    const n = S.authenticated ? S.items.filter(it => it.person_id === nd.id && !it.done).length : Number(personById(nd.id)?.wish_count || 0);
     return `<button class="card person" data-person="${esc(nd.id)}" style="${style}"><div class="bob" ${bob}>
       <div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size/4)}px">${avatarHTML(nd.id)}</div>
       <div class="pn">${esc(displayName(nd.id))}${isMine(nd.id) ? " (you)" : ""}</div>
@@ -811,7 +812,7 @@ document.addEventListener("click", e => {
   if(e.target.closest("[data-join]")){ openWelcome(); return; }
   if(e.target.closest("[data-me]")){ openProfile(); return; }
   if(e.target.closest("[data-close]")){ autoCtl?.abort(); closeSheets(); return; }
-  const p = e.target.closest(".person[data-person]"); if(p){ fallInto(p.dataset.person, p.querySelector(".av")); return; }
+  const p = e.target.closest(".person[data-person]"); if(p){ if(!S.authenticated){ openWelcome(); return; } fallInto(p.dataset.person, p.querySelector(".av")); return; }
   const h = e.target.closest("[data-hop]"); if(h){ hopTo(h.dataset.hop, h.querySelector(".av")); return; }
   if(e.target.closest("[data-home]")){ climbOut(); return; }
   if(e.target.closest("#dd-btn")){ $("dd").classList.toggle("open"); return; }
@@ -825,7 +826,7 @@ document.addEventListener("click", e => {
 window.addEventListener("load", () => setTimeout(() => {
   const id = location.hash.slice(1);
   if(id === "profile"){ history.replaceState(null, "", location.pathname); return; }
-  if(id && personById(id)) fallInto(id, document.querySelector(`.person[data-person="${CSS.escape(id)}"] .av`));
+  if(S.authenticated && id && personById(id)) fallInto(id, document.querySelector(`.person[data-person="${CSS.escape(id)}"] .av`));
 }, 900));
 
 /* ---------- sheets ---------- */

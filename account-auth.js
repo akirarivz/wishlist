@@ -1,7 +1,7 @@
 const messages = {
   ACCOUNT_EXISTS: "You already have an account. This nickname is already taken. Sign in or choose another nickname.",
-  INVALID_CREDENTIALS: "The nickname or password is incorrect. Please try again.",
-  WEAK_PASSWORD: "Use a password with at least 6 characters.",
+  INVALID_CREDENTIALS: "The nickname or PIN is incorrect. Please try again.",
+  WEAK_PASSWORD: "Enter exactly 4 digits.",
   TOO_MANY_ATTEMPTS: "Too many attempts. Please wait before trying again.",
   AUTH_SETUP_REQUIRED: "Registration is not available yet. Please contact the site owner.",
   ACCOUNT_NOT_READY: "Your profile could not be loaded. Please try signing in again.",
@@ -86,14 +86,14 @@ export function createAccountAuth({ sb, onReady, onSignedOut, openSheet, closeSh
         <button class="btn" id="a-close" type="button" aria-label="Close account access">✕</button>
       </div>
       <h2 class="f-title" id="a-title">${register ? "Create your account" : "Welcome back"}</h2>
-      <p class="account-copy">${register ? "Choose a unique nickname. You do not need an email address." : "Sign in to your profile and explore everyone's wishlists."}</p>
+      <p class="account-copy">${register ? "Choose a unique nickname. You do not need an email address." : "Enter your nickname and 4-digit PIN."}</p>
       ${register && guest ? `<p class="account-copy">Register in this browser to keep your current wishes.</p>` : ""}
       <form id="account-form">
         
         <label class="field" for="a-username"><span>Nickname</span><input id="a-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${escape(state.username)}" required aria-describedby="a-message"></label>
-        <label class="field" for="a-password"><span>Password</span><input id="a-password" name="password" type="password" minlength="6" maxlength="72" autocomplete="${register ? "new-password" : "current-password"}" required aria-describedby="a-password-help a-message"></label>
-        ${register ? `<label class="field" for="a-confirm"><span>Repeat password</span><input id="a-confirm" type="password" minlength="6" maxlength="72" autocomplete="new-password" required aria-describedby="a-message"></label>` : ""}
-        <p class="account-copy" id="a-password-help">Nickname: 3–24 Latin letters, numbers or underscores. Password: at least 6 characters. No email needed.</p>
+        <label class="field" for="a-password"><span>4-digit PIN</span><input id="a-password" name="password" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="${register ? "new-password" : "current-password"}" required aria-describedby="a-password-help a-message"></label>
+        ${register ? `<label class="field" for="a-confirm"><span>Repeat PIN</span><input id="a-confirm" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="new-password" required aria-describedby="a-message"></label>` : ""}
+        <p class="account-copy" id="a-password-help">Nickname: 3–24 Latin letters, numbers or underscores. PIN: exactly 4 digits. No email needed.</p>
         <p class="account-message" id="a-message" tabindex="-1" role="status" aria-live="polite">${escape(state.message)}</p>
         <button class="btn dark" type="submit" id="a-submit">${register ? "Create account" : "Sign in"}</button>
         <button class="btn" type="button" id="a-switch">${register ? "Already have an account? Sign in" : "New here? Create an account"}</button>
@@ -126,14 +126,14 @@ export function createAccountAuth({ sb, onReady, onSignedOut, openSheet, closeSh
     if (!/^[a-z0-9_]{3,24}$/.test(username)) { $("a-username").focus(); return; }
     // A reserved, non-deliverable Auth identifier; no real email is collected.
     const email = `${username}@wishlist.invalid`;
-    const password = $("a-password").value;
-    if (password.length < 6 || new TextEncoder().encode(password).length > 72) {
-      $("a-message").textContent = "Use at least 6 characters and no more than 72 bytes.";
+    const pin = $("a-password").value;
+    if (!/^[0-9]{4}$/.test(pin)) {
+      $("a-message").textContent = "Enter exactly 4 digits.";
       $("a-password").focus(); return;
     }
-    if (register && password !== $("a-confirm").value) {
+    if (register && pin !== $("a-confirm").value) {
       $("a-confirm").setAttribute("aria-invalid", "true");
-      $("a-message").textContent = "The passwords don't match.";
+      $("a-message").textContent = "The PINs don't match.";
       $("a-confirm").focus(); return;
     }
     const name = username;
@@ -141,8 +141,12 @@ export function createAccountAuth({ sb, onReady, onSignedOut, openSheet, closeSh
     setBusy(true);
     try {
       if (register) await prepareGuestClaim();
+      // Native Auth requires a longer credential. This encoding preserves all
+      // four digits (including leading zeros); it does not add PIN entropy.
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`wishlist-pin-v1:${username}:${pin}`));
+      const password = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       const { data, error } = register
-        ? await sb.auth.signUp({ email, password, options: { data: { display_name: name, username } } })
+        ? await sb.auth.signUp({ email, password, options: { data: { display_name: name, username, credential_version: "pin-v1" } } })
         : await sb.auth.signInWithPassword({ email, password });
       if (error) throw new Error(authMessage(error));
       if (register && data.user?.identities?.length === 0) throw new Error("ACCOUNT_EXISTS");
