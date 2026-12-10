@@ -358,6 +358,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 import { createAccountAuth } from "./account-auth.js";
+import { requestProductPreview, twoLineDescription, previewMessages } from "./product-preview.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const BUCKET = "images";
@@ -833,6 +834,7 @@ window.addEventListener("load", () => setTimeout(() => {
 function openSheet(id){ $("scrim").classList.add("on"); $(id).classList.add("on"); }
 function closeSheets(){
   if(accountAuth.isBusy()) return;
+  autoCtl?.abort();
   ["detail","form"].forEach(id=>$(id).classList.remove("on"));
   $("scrim").classList.remove("on"); S.openId=null;
   if($("form").classList.contains("account-sheet")) accountAuth.closed();
@@ -918,6 +920,8 @@ function wireGift(it){
 const CURRENCIES = [
   { k:"KGS", s:"сом", pre:false }, { k:"KZT", s:"₸", pre:false }, { k:"RUB", s:"₽", pre:false }, { k:"UZS", s:"сум", pre:false },
   { k:"USD", s:"$", pre:true }, { k:"EUR", s:"€", pre:true }, { k:"GBP", s:"£", pre:true }, { k:"TRY", s:"₺", pre:false },
+  { k:"CAD", s:"CA$", pre:true }, { k:"AUD", s:"AU$", pre:true }, { k:"JPY", s:"JP¥", pre:true }, { k:"INR", s:"₹", pre:true },
+  { k:"PLN", s:"PLN", pre:false }, { k:"SEK", s:"SEK", pre:false }, { k:"BYN", s:"BYN", pre:false },
   { k:"CNY", s:"¥", pre:true }, { k:"KRW", s:"₩", pre:true }, { k:"AED", s:"AED", pre:false }
 ];
 const myCurrency = () => personById(S.me)?.currency || "KGS";
@@ -1234,6 +1238,7 @@ async function saveProfile(isNew){
 $("add").onclick = () => openForm(null);
 function openForm(it){
   if(!S.authenticated || !S.me){ openWelcome(); return; }
+  autoCtl?.abort();
   S.editing = it; S.draft = it?.image_url ? { remote: it.image_url } : null;
   const cats = [...new Set([...S.items.map(i=>i.category).filter(Boolean), ...DEFAULT_CATS])];
   const cur = it?.category || "";
@@ -1241,10 +1246,10 @@ function openForm(it){
     <div class="grab"></div><button class="x-close" type="button" data-close aria-label="Close">✕</button>
     <div class="f-title">${it ? "Edit wish" : "New wish"}</div>
     <div class="link-box">
-      <input id="f-link" inputmode="url" autocomplete="off" value="${esc(it?.link)}" placeholder="Paste a link — Amazon, Ozon, any shop">
+      <input id="f-link" inputmode="url" autocomplete="off" value="${esc(it?.link)}" aria-label="Product link" placeholder="Paste a product link — Amazon, Ozon…">
       <button type="button" id="f-auto" class="auto" hidden>✦ Fill</button>
     </div>
-    <div class="auto-status" id="f-status"></div>
+    <div class="auto-status" id="f-status" role="status" aria-live="polite"></div>
     <button class="pick" id="pick" type="button">${it?.image_url ? `<img src="${esc(it.image_url)}" alt="" referrerpolicy="no-referrer">` : "Add photo"}<span class="hint">tap to choose · or paste a copied image</span></button>
     <div class="bg-row"><button type="button" class="bg-btn" id="f-bg" hidden>✦ Remove background</button><span class="bg-st" id="f-bgst"></span></div>
     <label class="field"><span>Name</span><input id="f-name" maxlength="120" value="${esc(it?.name)}" placeholder="AirPods Max"></label>
@@ -1252,7 +1257,7 @@ function openForm(it){
       <label class="field"><span>Brand</span><input id="f-brand" maxlength="40" value="${esc(it?.brand)}" placeholder="Apple"></label>
       <label class="field"><span>Price</span><div class="price-in"><input id="f-price" maxlength="24" inputmode="decimal" value="${esc(splitPrice(it?.price).amount)}" placeholder="0"><select id="f-cur" aria-label="Currency">${CURRENCIES.map(c => `<option value="${c.k}" ${c.k === splitPrice(it?.price).cur ? "selected" : ""}>${c.s}</option>`).join("")}</select></div></label>
     </div>
-    <label class="field"><span>Description</span><textarea id="f-desc" maxlength="600" placeholder="Size, colour, why you want it…">${esc(it?.description)}</textarea></label>
+    <label class="field"><span>Description</span><textarea id="f-desc" rows="2" maxlength="600" placeholder="Size, colour, why you want it…">${esc(it?.description)}</textarea></label>
     <div class="field" style="border:0"><span>Category</span>
       <div class="cats" id="f-cats">${cats.map(c=>`<button type="button" data-c="${esc(c)}" class="${c===cur?'on':''}">${esc(c)}</button>`).join("")}<button type="button" data-c="__new">+ new</button></div>
     </div>
@@ -1262,7 +1267,7 @@ function openForm(it){
     </div>
     <div class="err" id="f-err"></div>
     <div class="row"><button class="btn" id="f-cancel">Cancel</button><button class="btn dark" id="f-save">${it ? "Save" : "Add to list"}</button></div>`;
-  const form = { category: cur, theme: it?.theme || null };
+  const form = { category: cur, theme: it?.theme || null, generated: {}, nextAt: 0, busy: false };
   $("f-themes").onclick = e => {
     const b = e.target.closest("button[data-t]"); if(!b) return;
     if(b.dataset.t === "__new"){ const nt = $("f-newtheme"); nt.hidden = !nt.hidden; if(!nt.hidden) $("nt-n").focus(); return; }
@@ -1308,12 +1313,36 @@ function openForm(it){
 
   const linkEl = $("f-link"), autoBtn = $("f-auto");
   const refreshBtn = () => { autoBtn.hidden = !extractUrl(linkEl.value); };
-  linkEl.addEventListener("input", refreshBtn);
-  linkEl.addEventListener("paste", () => setTimeout(() => {
-    refreshBtn();
-    if(!S.editing && extractUrl(linkEl.value) && !$("f-name").value.trim()) autofill(form);
-  }, 0));
-  autoBtn.onclick = () => autofill(form);
+  let linkTimer;
+  linkEl.addEventListener("input", () => {
+    clearTimeout(linkTimer); clearInterval(form.cooldownTimer); autoCtl?.abort(); autoCtl = null; form.busy = false;
+    autoBtn.disabled = false; autoBtn.textContent = "✦ Fill"; refreshBtn();
+    const url = extractUrl(linkEl.value);
+    if(!url){ $("f-status").className = "auto-status"; return; }
+    if(!S.editing && url !== form.lastUrl) linkTimer = setTimeout(() => {
+      if(linkEl.isConnected && $("form").classList.contains("on")) autofill(form);
+    }, Math.max(700, form.nextAt - Date.now()));
+  });
+  autoBtn.onclick = () => { clearTimeout(linkTimer); autofill(form); };
+  const desc = $("f-desc");
+  const fitDescription = () => {
+    if(form.descriptionSource && desc.value === form.generated["f-desc"]){
+      desc.value = twoLineDescription(form.descriptionSource, desc);
+      form.generated["f-desc"] = desc.value;
+    }
+  };
+  if(typeof ResizeObserver !== "undefined"){
+    const observer = new ResizeObserver(() => {
+      if(!desc.isConnected){ observer.disconnect(); return; }
+      fitDescription();
+    });
+    observer.observe(desc);
+    // Disconnect when this sheet is closed or replaced.
+    const cleanup = new MutationObserver(() => {
+      if(!desc.isConnected || !$("form").classList.contains("on")) { observer.disconnect(); cleanup.disconnect(); }
+    });
+    queueMicrotask(() => cleanup.observe($("form"), { childList: true, attributes: true, attributeFilter: ["class"] }));
+  }
   refreshBtn();
   openSheet("form");
   if(!it) setTimeout(()=>linkEl.focus({preventScroll:true}), 350);
@@ -1343,36 +1372,87 @@ function slugGuess(url){
   }catch(e){ return ""; }
 }
 async function autofill(form){
-  const raw = $("f-link").value.trim(), url = extractUrl(raw);
-  if(!url) return;
-  const shareText = raw.replace(url, "").trim();
-  if(shareText) $("f-link").value = url;
+  const link = $("f-link"), raw = link.value.trim();
+  let url = extractUrl(raw);
+  if(!url || form.busy) return;
+  if(!/^https?:\/\//i.test(url)) url = "https://" + url;
+  const st = $("f-status"), btn = $("f-auto"), nameInput = $("f-name"), descInput = $("f-desc");
+  const report = message => { st.className = "auto-status on"; st.textContent = message; };
+  if(Date.now() < form.nextAt){ report("Please wait a moment before using Refill again."); return; }
+  const shareText = raw.replace(extractUrl(raw), "").trim();
+  link.value = url; form.lastUrl = url; clearInterval(form.cooldownTimer);
+  form.nextAt = Date.now() + 15000;
   autoCtl?.abort(); autoCtl = new AbortController(); const ctl = autoCtl;
-  const st = $("f-status"), btn = $("f-auto");
-  st.className = "auto-status on"; st.innerHTML = `<span class="dot"></span>Opening the shop page…`; btn.hidden = true;
-  let r = {};
+  form.busy = true; btn.hidden = false; btn.disabled = true; btn.textContent = "Reading…";
+  st.className = "auto-status on"; st.innerHTML = `<span class="dot"></span>Reading product details…`;
+  const snapshot = Object.fromEntries(["f-name","f-brand","f-price","f-desc","f-cur"].map(id => [id, $(id).value]));
+  const draft = S.draft;
+  const stillCurrent = () => !ctl.signal.aborted && nameInput.isConnected && $("form").classList.contains("on") && extractUrl(link.value) === url;
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; ctl.abort(); }, 14000);
+  const fill = (id, value) => {
+    const el = $(id); value = String(value || "").trim().slice(0, el.maxLength > 0 ? el.maxLength : 600);
+    const unchanged = el.value === snapshot[id];
+    if(value && unchanged && (!el.value.trim() || el.value === form.generated[id])){
+      el.value = value; form.generated[id] = value;
+      el.classList.add("filled"); setTimeout(() => el.classList.remove("filled"), 1200);
+      return true;
+    }
+    return false;
+  };
   try{
-    const { data, error } = await sb.functions.invoke("preview", { body: { url } });
-    if(!error && data) r = data;
-  }catch(e){}
-  if(ctl.signal.aborted || !$("form").classList.contains("on")) return;
-  if(r.name && r.name.length > 60 && r.name.includes(",")) r.name = r.name.split(",")[0];
-  if(!r.name && shareText) r.name = shareText.replace(/\s+/g," ").slice(0,120);
-  if(!r.name) r.name = slugGuess(url);
-  const fill = (id, v) => { const el = $(id); v = String(v||"").trim(); if(v && !el.value.trim()){ el.value = v; el.classList.add("filled"); setTimeout(()=>el.classList.remove("filled"), 1200); } };
-  const sp = splitPrice(r.price); if(r.price && !$("f-price").value.trim()) $("f-cur").value = sp.cur;
-  fill("f-name", r.name); fill("f-brand", r.brand); fill("f-price", sp.amount); fill("f-desc", r.description);
-  let gotImg = false;
-  if(r.image && !S.draft?.blob){
-    S.draft = { remote: r.image };
-    $("pick").innerHTML = `<img src="${esc(r.image)}" alt="" referrerpolicy="no-referrer">`;
-    gotImg = true; refreshBgBtn();
+    const { data: sessionData } = await sb.auth.getSession();
+    if(!stillCurrent()) return;
+    const r = await requestProductPreview(url, sessionData.session?.access_token, ctl.signal);
+    if(!stillCurrent()) return;
+    fill("f-name", r.name || shareText || slugGuess(url)); fill("f-brand", r.brand);
+    const currency = CURRENCIES.find(c => c.k === r.currency);
+    const sp = splitPrice(r.price);
+    const priceCurrency = currency?.k || (sp.cur !== myCurrency() ? sp.cur : null);
+    // Never silently label a foreign or unknown price as the profile's currency.
+    if(priceCurrency && $("f-cur").value === snapshot["f-cur"] && fill("f-price", sp.amount)){
+      $("f-cur").value = priceCurrency;
+    }
+    if(fill("f-desc", twoLineDescription(r.description, descInput))) form.descriptionSource = r.description;
+    if(r.image && S.draft === draft && !S.draft?.blob && (!S.draft?.remote || S.draft.remote === form.generated.image)){
+      let image;
+      try { image = new URL(r.image); } catch {}
+      if(image?.protocol === "https:"){
+        const previous = S.draft;
+        const img = new Image(); img.alt = ""; img.referrerPolicy = "no-referrer";
+        img.onload = () => {
+          if(!nameInput.isConnected || !$("form").classList.contains("on") || form.lastUrl !== url || extractUrl(link.value) !== url || S.draft !== previous) return;
+          S.draft = { remote: image.href }; form.generated.image = image.href;
+          $("pick").replaceChildren(img);
+          $("pick").classList.remove("cut"); refreshBgBtn();
+        };
+        img.src = image.href;
+      }
+    }
+    if(!form.category){ const g = guessCat(`${r.name || ""} ${r.description || ""} ${url}`); if(g) form.setCat(g); }
+    const missing = [!r.name && "name", !r.price && "price", !r.description && "description"].filter(Boolean);
+    report(missing.length ? `Filled available details. ${missing.join(", ")} not provided — you can add them manually.` : "Product details filled — check the price and variant before saving.");
+    if(r.price && !priceCurrency) report("Filled available details. Price currency could not be confirmed — enter the price manually.");
+  }catch(error){
+    if(!nameInput.isConnected || !$("form").classList.contains("on") || extractUrl(link.value) !== url) return;
+    if(ctl.signal.aborted && !timedOut) return;
+    fill("f-name", shareText || slugGuess(url));
+    report(previewMessages[timedOut ? "TIMEOUT" : error.message] || previewMessages.PREVIEW_UNAVAILABLE);
+  }finally{
+    clearTimeout(timeout);
+    if(autoCtl === ctl){
+      form.busy = false;
+      if(btn.isConnected){
+        btn.disabled = true; btn.textContent = "Wait 15s";
+        const timer = form.cooldownTimer = setInterval(() => {
+          if(!btn.isConnected || !$("form").classList.contains("on")){ clearInterval(timer); return; }
+          const left = Math.ceil((form.nextAt - Date.now()) / 1000);
+          btn.textContent = left > 0 ? `Wait ${left}s` : "✦ Refill";
+          if(left <= 0){ btn.disabled = false; clearInterval(timer); }
+        }, 1000);
+      }
+    }
   }
-  if(!form.category){ const g = guessCat(`${r.name} ${r.description||""} ${url}`); if(g) form.setCat(g); }
-  btn.hidden = false; btn.textContent = "✦ Refill";
-  if(r.name && (r.image || r.price)){ st.className = "auto-status on ok"; st.textContent = "Filled in ✓ — check the details"; }
-  else if(r.name){ st.className = "auto-status on warn"; st.textContent = "The shop didn't share its photo — tap the photo area to add one"; }
-  else { st.className = "auto-status on warn"; st.textContent = "Couldn't read this shop page — fill it in by hand"; }
 }
 
 let saving=false;
