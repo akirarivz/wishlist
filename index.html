@@ -1362,6 +1362,33 @@ const CAT_WORDS = {
   Books:/book|книг|novel|роман/i,
 };
 const guessCat = t => Object.keys(CAT_WORDS).find(k => CAT_WORDS[k].test(t)) || "";
+function existingProductCategory(product){
+  const available = [...$("f-cats").querySelectorAll("button[data-c]")].map(b => b.dataset.c).filter(c => c !== "__new");
+  const norm = value => String(value || "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const hint = norm(product.category_hint), name = norm(`${product.name || ""} ${product.brand || ""}`);
+  // Prefer an existing category named in the shop's breadcrumbs, then title.
+  for(const source of [hint, name]){
+    if(!source) continue;
+    const direct = available.find(c => norm(c) && (` ${source} `).includes(` ${norm(c)} `));
+    if(direct) return direct;
+  }
+  const groups = [
+    { labels:/^(toys?|игрушки|лего|lego)$/i, words:/toy|minifigur|lego|игруш|минифигур|конструктор/i },
+    { labels:/^(tech|electronics?|техника|электроника)$/i, words:CAT_WORDS.Tech },
+    { labels:/^(beauty|красота|косметика)$/i, words:CAT_WORDS.Beauty },
+    { labels:/^(clothes|clothing|fashion|одежда|обувь)$/i, words:CAT_WORDS.Clothes },
+    { labels:/^(home|дом|для дома)$/i, words:CAT_WORDS.Home },
+    { labels:/^(books?|книги)$/i, words:CAT_WORDS.Books },
+  ];
+  for(const source of [hint, name, product.description || ""]){
+    for(const group of groups){
+      const target = available.find(c => group.labels.test(c));
+      if(target && group.words.test(source)) return target;
+    }
+  }
+  return available.find(c => /^(other|другое|прочее)$/i.test(c)) || "";
+}
+
 function slugGuess(url){
   try{
     const u = new URL(url); const segs = u.pathname.split("/").filter(Boolean);
@@ -1429,7 +1456,7 @@ async function autofill(form){
         img.src = image.href;
       }
     }
-    if(!form.category){ const g = guessCat(`${r.name || ""} ${r.description || ""} ${url}`); if(g) form.setCat(g); }
+    if(!form.category){ const g = existingProductCategory(r); if(g) form.setCat(g); }
     const missing = [!r.name && "name", !r.price && "price", !r.description && "description"].filter(Boolean);
     report(missing.length ? `Filled available details. ${missing.join(", ")} not provided — you can add them manually.` : "Product details filled — check the price and variant before saving.");
     if(r.price && !priceCurrency) report("Filled available details. Price currency could not be confirmed — enter the price manually.");

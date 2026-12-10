@@ -56,6 +56,9 @@ export function twoLineDescription(text, element) {
 }
 
 export const previewMessages = {
+  REDIRECT_LOOP: "The shop keeps redirecting this request. Add the missing details manually.",
+  REDIRECT_LIMIT: "The shop sent too many redirects. Add the missing details manually.",
+  REDIRECT_WITHOUT_LOCATION: "The shop sent an incomplete redirect. Add the missing details manually.",
   SHOP_BLOCKED: "The shop blocked automatic reading. Add the missing details manually.",
   SHOP_UNAVAILABLE: "The shop page is unavailable. You can still add this wish manually.",
   UNSUPPORTED_SHOP: "Automatic filling is not available for this shop yet. Add its details manually.",
