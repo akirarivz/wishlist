@@ -21,7 +21,8 @@ const profiles = [
 const slots = {
   lego: { x: 8.7, y: 35.5, w: 31.4, h: 31.1, dx: -100, dy: -65 },
   controller: { x: 66.7, y: 52.1, w: 29.9, h: 30.5, dx: 105, dy: -35 },
-  sneaker: { x: 15.6, y: 77.1, w: 34.2, h: 26.7, dx: -85, dy: 95 },
+  // The visible sole sits above the outer crop; this offset brings it into contact with the avatar edge.
+  sneaker: { x: 18.4, y: 72.4, w: 34.2, h: 26.7, dx: -85, dy: 95 },
   "earpod-left": { x: 16.7, y: 63.3, w: 13.4, h: 12.7, dx: -105, dy: 25 },
   "earpod-right": { x: 48.6, y: 82.4, w: 12.8, h: 12.1, dx: 20, dy: 105 },
   bear: { x: 61.7, y: 75.8, w: 14.2, h: 13.5, dx: 90, dy: 90 },
