@@ -41,10 +41,16 @@
 .login-age {
   position: absolute; left: 25%; top: -1%; width: 51%; aspect-ratio: 1;
   z-index: 5; pointer-events: none; display: grid; place-items: center;
-  animation: login-levitate 3.4s ease-in-out infinite;
 }
 .login-age .balloon-digits { --balloon-height: 120px; }
-.login-age.age-enter { animation: login-age-arrive .8s cubic-bezier(.2,.8,.2,1), login-levitate 3.4s ease-in-out .8s infinite; }
+.login-age .balloon-digit {
+  transform-origin: 50% 75%;
+  animation: login-digit-float-first 3.2s ease-in-out infinite;
+}
+.login-age .balloon-digit:nth-child(even) {
+  animation: login-digit-float-second 4.1s ease-in-out -.9s infinite;
+}
+.login-age.age-enter { animation: login-age-arrive .8s cubic-bezier(.2,.8,.2,1) both; }
 .login-age.age-leave { animation: login-age-leave .35s ease-in forwards; }
 .login-count-bubble {
   position: absolute; left: 63%; top: 36%; z-index: 6;
@@ -85,7 +91,14 @@
 #login-sign-in { background: var(--ink); color: var(--bg); }
 #login-register { color: var(--ink); }
 #login-screen .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
-@keyframes login-levitate { 50% { transform: translateY(-8px) rotate(2deg); } }
+@keyframes login-digit-float-first {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-7px) rotate(1deg); }
+}
+@keyframes login-digit-float-second {
+  0%, 100% { transform: translateY(-3px) rotate(2deg); }
+  50% { transform: translateY(4px) rotate(-1deg); }
+}
 @keyframes login-age-arrive { from { opacity: 0; transform: translateY(-120px) rotate(-12deg); } to { opacity: 1; transform: none; } }
 @keyframes login-age-leave { to { opacity: 0; transform: translateY(260px) rotate(24deg); } }
 @media (max-height: 690px) {
@@ -95,5 +108,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .login-age, .login-age.age-enter, .login-age.age-leave { animation: none; }
+  .login-age .balloon-digit, .login-age .balloon-digit:nth-child(even) { animation: none; }
   .login-avatar { transition: none; }
 }
