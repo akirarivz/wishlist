@@ -25,14 +25,3 @@
   object-fit: contain;
   pointer-events: none;
 }
-.balloon-digit::after {
-  content: "";
-  position: absolute;
-  top: 93%; left: 50%;
-  height: 20%;
-  border-left: 1px solid var(--soft);
-  transform: rotate(7deg);
-  transform-origin: top;
-  pointer-events: none;
-}
-.balloon-digit:nth-child(even)::after { transform: rotate(-8deg); }
