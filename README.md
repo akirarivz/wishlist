@@ -2,6 +2,8 @@
 
 Shared wishlists: https://akirarivz.github.io/wishlist/
 
+Signed-out visitors now see the Figma-based welcome scene first. Tap the avatar to cycle example wishlists, drag and release objects to feel the magnetic return, then choose Sign in or Create account. The account buttons use the existing Supabase nickname/PIN sheet. The scene's local artwork is in `assets/login/`; implementation and design notes are in `login-screen.js`, `login-screen.css`, and `design-system/screens/login-welcome.md`.
+
 The imported app is based on https://github.com/derudon/akkidellie.
 It uses its own Supabase project, `zgrfgbcoynmomqrjagqq`.
 

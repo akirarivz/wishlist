@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,6 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="account-auth.css">
+<link rel="stylesheet" href="login-screen.css">
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -326,6 +327,22 @@
 </head>
 <body>
 
+<section id="login-screen" aria-label="Welcome to magic wish">
+  <div class="login-scene" aria-label="Interactive wishlist preview">
+    <div class="login-age" id="login-age" aria-label="Age 23"></div>
+    <button class="login-avatar" id="login-avatar" type="button" aria-label="Preview Sonya's wishlist. Show another preview"></button>
+    <div class="login-count-bubble" aria-live="off"><span id="login-count">0</span><img src="./assets/login/sparkles.svg" alt=""></div>
+  </div>
+  <div class="login-content">
+    <h1>Create wishlists for yourself and friends</h1>
+    <div class="login-actions">
+      <button id="login-sign-in" type="button">Sign in</button>
+      <button id="login-register" type="button">or Create account</button>
+    </div>
+    <p class="sr-only" id="login-status" role="status" aria-live="polite"></p>
+  </div>
+</section>
+
 <section id="home">
   <div class="h-top"><div><div class="logo">magic wish</div><div class="h-sub" id="h-sub"></div></div><button class="me-btn" id="me-btn" aria-label="Your profile"></button></div>
   <div class="board" id="hb"><div class="world" id="hw"></div></div>
@@ -358,6 +375,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 import { createAccountAuth } from "./account-auth.js";
+import { createLoginScreen } from "./login-screen.js";
 import { requestProductPreview, twoLineDescription, previewMessages } from "./product-preview.js";
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -571,6 +589,10 @@ function startLiveUpdates(){
     .subscribe();
 }
 document.addEventListener("visibilitychange", () => { if(!document.hidden) scheduleReload(); });
+const loginScreen = createLoginScreen({
+  onSignIn: () => accountAuth.open("login"),
+  onRegister: () => accountAuth.open("register"),
+});
 const accountAuth = createAccountAuth({
   sb, openSheet, closeSheets,
   toggleTheme(){ lsSet(MODE_KEY, isDark() ? "light" : "dark"); applyMode(); },
@@ -578,6 +600,7 @@ const accountAuth = createAccountAuth({
     sessionUserId = user.id; S.me = primaryProfile; S.authenticated = true;
     try { await load(); } catch(error) { S.authenticated = false; renderHome(); throw error; }
     if(!S.authenticated || sessionUserId !== user.id) return;
+    loginScreen.hide();
     startLiveUpdates();
     const id = location.hash.slice(1);
     if(id && id !== "profile" && personById(id) && !S.view) fallInto(id, document.querySelector(`.person[data-person="${CSS.escape(id)}"] .av`));
@@ -591,6 +614,7 @@ const accountAuth = createAccountAuth({
     lsSet(ME_KEY, null);
     $("profile").classList.remove("on"); $("home").classList.remove("pushed");
     closeListNow(); closeSheets(); renderHome();
+    loginScreen.show();
     ["lw", "l-head", "pf", "detail", "pill"].forEach(id => { $(id).innerHTML = ""; });
     if(liveChannel){ const channel = liveChannel; liveChannel = null; await sb.removeChannel(channel); }
     await loadDirectory();
@@ -598,7 +622,7 @@ const accountAuth = createAccountAuth({
 });
 (async () => {
   try {
-    if(!await accountAuth.restore()){ renderHome(); await loadDirectory(); openWelcome(); }
+    if(!await accountAuth.restore()){ renderHome(); await loadDirectory(); }
   } catch(error) {
     S.authenticated = false; renderHome(); loadDirectory();
     toast("Couldn't load your account. Please try signing in again.");
