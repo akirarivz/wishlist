@@ -16,19 +16,28 @@ const profiles = [
   { name: "Alex", age: 28, avatar: "A", items: ["controller", "bear", "earpods"] },
   { name: "Mia", age: 31, avatar: "M", items: ["sneaker", "lego", "controller", "bear"] },
 ];
-const slots = [
-  { x: 7, y: 39, w: 29, r: -35 },
-  { x: 72, y: 49, w: 27, r: -18 },
-  { x: 10, y: 76, w: 34, r: 24 },
-  { x: 55, y: 78, w: 23, r: 17 },
-  { x: 68, y: 73, w: 16, r: -21 },
-];
+// Positions and outer bounds follow the Figma illustration at a 360 × 380 scene.
+// Keeping them with the artwork prevents a different preview order from resizing it.
+const slots = {
+  lego: { x: 8.7, y: 35.5, w: 31.4, h: 31.1, dx: -100, dy: -65 },
+  controller: { x: 66.7, y: 52.1, w: 29.9, h: 30.5, dx: 105, dy: -35 },
+  sneaker: { x: 15.6, y: 77.1, w: 34.2, h: 26.7, dx: -85, dy: 95 },
+  "earpod-left": { x: 16.7, y: 63.3, w: 13.4, h: 12.7, dx: -105, dy: 25 },
+  "earpod-right": { x: 48.6, y: 82.4, w: 12.8, h: 12.1, dx: 20, dy: 105 },
+  bear: { x: 61.7, y: 75.8, w: 14.2, h: 13.5, dx: 90, dy: 90 },
+};
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 function itemMarkup(kind) {
-  if (kind === "earpods") return `<img src="${ASSET}${itemArt.earpod}" alt=""><img src="${ASSET}${itemArt.earpod}" alt="">`;
-  if (kind === "sneaker") return `<img src="${ASSET}${itemArt.sneaker}" alt=""><img src="${ASSET}${itemArt.sneakerOverlay}" alt="">`;
-  return `<img src="${ASSET}${itemArt[kind]}" alt="">`;
+  if (kind === "earpod-left" || kind === "earpod-right") return `<span class="login-item-art"><img src="${ASSET}${itemArt.earpod}" alt=""></span>`;
+  if (kind === "sneaker") return `<span class="login-item-art"><img src="${ASSET}${itemArt.sneaker}" alt=""><img src="${ASSET}${itemArt.sneakerOverlay}" alt=""></span>`;
+  return `<span class="login-item-art"><img src="${ASSET}${itemArt[kind]}" alt=""></span>`;
+}
+
+function physicalItems(profile) {
+  return profile.items.flatMap(wish => wish === "earpods"
+    ? [{ kind: "earpod-left", wish }, { kind: "earpod-right", wish }]
+    : [{ kind: wish, wish }]);
 }
 
 export function createLoginScreen({ onSignIn, onRegister }) {
@@ -48,6 +57,11 @@ export function createLoginScreen({ onSignIn, onRegister }) {
   function setCount(value) {
     count.textContent = String(value);
     count.setAttribute("aria-label", `${value} wishes`);
+  }
+
+  function settledWishes() {
+    const wishes = profiles[profileIndex].items;
+    return wishes.filter(wish => objects.filter(item => item.wish === wish).every(item => item.attached)).length;
   }
 
   function paintAvatar(profile) {
@@ -86,7 +100,7 @@ export function createLoginScreen({ onSignIn, onRegister }) {
         if (Math.abs(object.x) + Math.abs(object.y) + Math.abs(object.vx) + Math.abs(object.vy) > 1) active = true;
         if (!object.attached && Math.hypot(object.x, object.y) < 13) {
           object.attached = true;
-          setCount(objects.filter(item => item.attached && !item.exiting).length);
+          setCount(settledWishes());
         }
       }
       renderItem(object);
@@ -141,27 +155,25 @@ export function createLoginScreen({ onSignIn, onRegister }) {
     const profile = profiles[index];
     paintAvatar(profile);
     setCount(reducedMotion.matches ? profile.items.length : 0);
-    const width = scene.clientWidth || 360;
-    objects = profile.items.map((kind, i) => {
-      const slot = slots[i];
+    const scale = (scene.clientWidth || 360) / 360;
+    objects = physicalItems(profile).map(({ kind, wish }, i) => {
+      const slot = slots[kind];
       const element = document.createElement("button");
       element.type = "button";
       element.className = `login-item login-item-${kind}`;
-      element.setAttribute("aria-label", `${kind === "earpods" ? "Earbuds" : kind}. Drag and release to return to the avatar`);
-      element.style.cssText = `left:${slot.x}%;top:${slot.y}%;width:${slot.w}%;--rest-rotation:${slot.r}deg`;
+      element.setAttribute("aria-label", `${kind.startsWith("earpod") ? "Earbud" : kind}. Drag and release to return to the avatar`);
+      element.style.cssText = `left:${slot.x}%;top:${slot.y}%;width:${slot.w}%;height:${slot.h}%;opacity:${reducedMotion.matches ? 1 : 0}`;
       element.innerHTML = itemMarkup(kind);
       scene.append(element);
-      const angle = (i * 2.4 + .4), distance = width * (i % 2 ? 1.1 : .9);
-      const object = { element, x:reducedMotion.matches ? 0 : Math.cos(angle) * distance,
-        y:reducedMotion.matches ? 0 : Math.sin(angle) * distance - width * .35,
-        vx:0, vy:0, rotation:slot.r + (i % 2 ? 75 : -80), homeRotation:slot.r,
+      const object = { element, wish, x:reducedMotion.matches ? 0 : slot.dx * scale,
+        y:reducedMotion.matches ? 0 : slot.dy * scale,
+        vx:0, vy:0, rotation:reducedMotion.matches ? 0 : (i % 2 ? 18 : -18), homeRotation:0,
         spin: i % 2 ? 3 : -3, attached:reducedMotion.matches, dragging:false, exiting:false,
         active:reducedMotion.matches };
-      if (reducedMotion.matches) object.rotation = slot.r;
       bindDrag(object); renderItem(object);
       if (!reducedMotion.matches) setTimeout(() => {
-        if (objects.includes(object)) { object.active = true; scheduleTick(); }
-      }, i * 130);
+        if (objects.includes(object)) { object.active = true; element.style.opacity = "1"; scheduleTick(); }
+      }, i * 110);
       return object;
     });
     age.classList.remove("age-enter", "age-leave");
@@ -179,8 +191,9 @@ export function createLoginScreen({ onSignIn, onRegister }) {
       enter(profileIndex); swapping = false; return;
     }
     objects.forEach(object => {
-      object.exiting = true; object.dragging = false;
-      object.vx = (Math.random() - .5) * 8; object.vy = -3; object.spin = (Math.random() - .5) * 12;
+      object.exiting = true; object.dragging = false; object.active = true;
+      object.vx = (object.element.offsetLeft < scene.clientWidth / 2 ? -1 : 1) * 2;
+      object.vy = 7; object.spin = object.vx * 2;
       object.element.classList.remove("dragging");
       object.element.style.pointerEvents = "none";
     });
@@ -192,7 +205,7 @@ export function createLoginScreen({ onSignIn, onRegister }) {
       profileIndex = (profileIndex + 1) % profiles.length;
       enter(profileIndex);
       swapping = false;
-    }, 360);
+    }, 450);
   });
 
   const underlying = ["home", "list", "dock", "profile"].map(id => document.getElementById(id));
