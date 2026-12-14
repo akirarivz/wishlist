@@ -24,7 +24,7 @@
 ## Motion and interaction
 - The five wish objects enter from outside the scene, staggered, then settle around the avatar using a damped spring. The count increments when each object reaches the avatar's zone.
 - Tapping the avatar sends the current set downward with gravity, changes avatar and age, resets the count, then attracts the next set. Preview personas have 5, 3, and 4 objects.
-- The age balloon arrives from above and then levitates. All three ages (23, 28, 31) are assembled from the shared silver digit PNGs and change together with the avatar.
+- The age arrives as one pair from above, then each digit levitates independently with a different period and phase. All three ages (23, 28, 31) are assembled from the shared silver digit PNGs at 120px digit height and change together with the avatar.
 - Pointer or touch drag holds an object at the dragged position; releasing it returns it to its original slot via the same spring. Arrow keys can displace a focused object and it returns.
 - `prefers-reduced-motion` places objects and the final count immediately and removes levitation and travel.
 
