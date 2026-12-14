@@ -43,7 +43,7 @@
   z-index: 5; pointer-events: none; display: grid; place-items: center;
   animation: login-levitate 3.4s ease-in-out infinite;
 }
-.login-age .balloon-digits { --balloon-height: clamp(112px, 36vw, 150px); }
+.login-age .balloon-digits { --balloon-height: 120px; }
 .login-age.age-enter { animation: login-age-arrive .8s cubic-bezier(.2,.8,.2,1), login-levitate 3.4s ease-in-out .8s infinite; }
 .login-age.age-leave { animation: login-age-leave .35s ease-in forwards; }
 .login-count-bubble {
