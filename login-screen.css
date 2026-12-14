@@ -43,13 +43,7 @@
   z-index: 5; pointer-events: none; display: grid; place-items: center;
   animation: login-levitate 3.4s ease-in-out infinite;
 }
-.login-age img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.login-age span {
-  font-size: clamp(5.5rem, 27vw, 9rem); line-height: 1; font-weight: 800;
-  letter-spacing: -.13em; padding-right: .13em; color: var(--ink);
-  -webkit-text-stroke: 2px var(--paper);
-  text-shadow: 2px 3px 0 var(--soft), 4px 6px 0 var(--mute), 5px 9px 9px var(--shade);
-}
+.login-age .balloon-digits { --balloon-height: clamp(112px, 36vw, 150px); }
 .login-age.age-enter { animation: login-age-arrive .8s cubic-bezier(.2,.8,.2,1), login-levitate 3.4s ease-in-out .8s infinite; }
 .login-age.age-leave { animation: login-age-leave .35s ease-in forwards; }
 .login-count-bubble {

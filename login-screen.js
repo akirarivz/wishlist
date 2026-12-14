@@ -1,5 +1,7 @@
 // The welcome illustration is a small, self-contained spring scene. It never
 // reads private wishlist data; the actual sign-in flow stays in account-auth.js.
+import { createBalloonDigits } from "./balloon-digits.js";
+
 const ASSET = "./assets/login/";
 const itemArt = {
   lego: "lego.png",
@@ -53,10 +55,7 @@ export function createLoginScreen({ onSignIn, onRegister }) {
       ? `<img class="login-photo" src="${ASSET}avatar-photo.png" alt=""><img class="login-ring" src="${ASSET}avatar-ring.png" alt="">`
       : `<span class="login-initial">${profile.avatar}</span><img class="login-ring" src="${ASSET}avatar-ring.png" alt="">`;
     avatar.setAttribute("aria-label", `Preview ${profile.name}'s wishlist. Show another preview`);
-    age.innerHTML = profile.age === 23
-      ? `<img src="${ASSET}age23.png" alt="">`
-      : `<span>${profile.age}</span>`;
-    age.setAttribute("aria-label", `Age ${profile.age}`);
+    age.replaceChildren(createBalloonDigits(profile.age, `Age ${profile.age}`));
     status.textContent = `${profile.name}, age ${profile.age}. ${profile.items.length} wishes.`;
   }
 

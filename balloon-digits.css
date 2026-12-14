@@ -1,0 +1,38 @@
+/* Shared silver number balloons. Screens set --balloon-height to suit layout. */
+.balloon-digits {
+  --balloon-height: 100px;
+  display: inline-flex;
+  align-items: flex-start;
+  height: var(--balloon-height);
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  overflow: visible;
+}
+.balloon-digit {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 100%;
+}
+.balloon-digit + .balloon-digit { margin-left: calc(var(--balloon-height) * -.1); }
+.balloon-digit:nth-child(even) { z-index: 1; transform: translateY(-3%); }
+.balloon-digit img {
+  display: block;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.balloon-digit::after {
+  content: "";
+  position: absolute;
+  top: 93%; left: 50%;
+  height: 20%;
+  border-left: 1px solid var(--soft);
+  transform: rotate(7deg);
+  transform-origin: top;
+  pointer-events: none;
+}
+.balloon-digit:nth-child(even)::after { transform: rotate(-8deg); }

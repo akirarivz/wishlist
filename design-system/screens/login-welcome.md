@@ -24,7 +24,7 @@
 ## Motion and interaction
 - The five wish objects enter from outside the scene, staggered, then settle around the avatar using a damped spring. The count increments when each object reaches the avatar's zone.
 - Tapping the avatar sends the current set downward with gravity, changes avatar and age, resets the count, then attracts the next set. Preview personas have 5, 3, and 4 objects.
-- The age balloon arrives from above and then levitates. It changes together with the avatar.
+- The age balloon arrives from above and then levitates. All three ages (23, 28, 31) are assembled from the shared silver digit PNGs and change together with the avatar.
 - Pointer or touch drag holds an object at the dragged position; releasing it returns it to its original slot via the same spring. Arrow keys can displace a focused object and it returns.
 - `prefers-reduced-motion` places objects and the final count immediately and removes levitation and travel.
 
@@ -35,10 +35,10 @@
 - The underlying home remains mounted, but the welcome screen is the visible signed-out surface.
 
 ## Design source and exception
-- Figma frame `537:363` in Portfolio is the visual source. Original artwork is stored in `assets/login/`.
+- Figma frame `537:363` in Portfolio is the visual source. Its avatar and wish artwork is stored in `assets/login/`. The user-supplied silver digit archive replaces the age artwork and is stored in `assets/balloon-digits/`; see `../components/balloon-digits.md`.
 - The Figma frame includes iOS Safari chrome; the product screen implements only the app content.
 - This repository is the pre-existing vanilla JavaScript Wishlist app, unlike the separate React task app at the project root. The welcome scene follows its existing auth sheet and CSS variables. The Figma artwork is a scoped exception to the root monochrome UI rule. See `ADR-0004-login-welcome-motion.md`.
 
 ## User review
-- Check the illustration, five-step count, avatar cycle, falling exit, age levitation, mouse/touch drag and spring return.
+- Check the silver balloon digits for 23, 28, and 31, five-step count, avatar cycle, falling exit, age levitation, mouse/touch drag and spring return.
 - Check account actions, light/dark appearance, reduced motion, 320px width, short height, keyboard focus, and signed-in/sign-out behavior.

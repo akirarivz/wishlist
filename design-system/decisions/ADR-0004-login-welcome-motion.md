@@ -6,4 +6,6 @@ The welcome artwork uses fixed relative positions inside a responsive scene beca
 
 The Figma frame's system status bar, browser toolbar, and home indicator are presentation chrome, not app UI. They are omitted from the implementation. The first avatar and objects use the exact supplied Figma assets. The additional preview people use initials and rearranged art because the provided frame contains only one person's artwork.
 
+The user-supplied silver digit archive supersedes the Figma age image for every login preview. A shared DOM/CSS component composes each age from individual 0–9 PNGs, so the same balloon artwork can be reused on future screens. The old `assets/login/age23.png` remains only as an unused source asset; the login scene does not reference it.
+
 The welcome screen has no header theme button because the supplied composition has no product header. It follows the persisted Wishlist theme; the existing account sheet and signed-in profile expose theme controls.
