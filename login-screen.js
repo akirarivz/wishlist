@@ -213,6 +213,7 @@ export function createLoginScreen({ onSignIn, onRegister }) {
   const api = {
     show() {
       const wasHidden = screen.hidden;
+      screen.inert = false;
       screen.hidden = false;
       if (wasHidden) {
         cancelAnimationFrame(raf); raf = 0;

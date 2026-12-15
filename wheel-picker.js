@@ -1,5 +1,5 @@
 // Tracks a fractional row while dragging and eases to the selected row on release.
-export function createWheel({ label, values, value, onChange, loop = false, rowHeight = 46, edgeFade = 2.25 }) {
+export function createWheel({ label, values, value, onChange, loop = false, rowHeight = 46, edgeFade = 2.25, visibleRows = 9, centerScale = 1 }) {
   const root = document.createElement("div");
   root.className = "account-wheel";
   root.tabIndex = 0;
@@ -29,9 +29,12 @@ export function createWheel({ label, values, value, onChange, loop = false, rowH
       const row = center + i - 4;
       const offset = row - position;
       const angle = offset * radiansPerRow;
-      const visible = Math.abs(offset) < 3.9 && Math.abs(offset) < edgeFade && (loop || row >= 0 && row < values.length);
+      const distance = Math.abs(offset);
+      const visible = Math.abs(row - center) <= (visibleRows - 1) / 2 && Math.abs(offset) < 3.9 && Math.abs(offset) < edgeFade && (loop || row >= 0 && row < values.length);
       slot.textContent = visible ? values[resolve(row)].label : "";
-      slot.style.transform = `translate(-50%,-50%) translate3d(0,${Math.sin(angle)*radius}px,${(Math.cos(angle)-1)*radius}px) rotateX(${-offset*stepAngle}deg)`;
+      const emphasis = reducedMotion.matches ? Number(distance < .5) : Math.max(0, 1 - distance);
+      const scale = 1 + (centerScale - 1) * emphasis;
+      slot.style.transform = `translate(-50%,-50%) translate3d(0,${Math.sin(angle)*radius}px,${(Math.cos(angle)-1)*radius}px) rotateX(${-offset*stepAngle}deg) scale(${scale})`;
       slot.style.opacity = visible ? String(Math.max(0, 1 - Math.abs(offset) / edgeFade) ** 1.7) : "0";
     });
   }
@@ -64,7 +67,7 @@ export function createWheel({ label, values, value, onChange, loop = false, rowH
   }
 
   root.addEventListener("wheel", event => {
-    if (disabled() || !event.deltaY || event.ctrlKey) return;
+    if (disabled() || drag || !event.deltaY || event.ctrlKey) return;
     event.preventDefault();
     if (event.timeStamp - lastWheel > 150) wheelDelta = 0;
     lastWheel = event.timeStamp;
@@ -74,13 +77,19 @@ export function createWheel({ label, values, value, onChange, loop = false, rowH
     wheelDelta = 0;
   }, { passive: false });
   root.addEventListener("pointerdown", event => {
-    if (disabled() || drag || event.button !== 0) return;
+    if (disabled() || event.button !== 0) return;
+    if (drag && root.hasPointerCapture(drag.id)) return;
+    drag = null;
+    try {
+      root.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
     event.preventDefault();
     root.closest(".account-sheet")?.classList.remove("account-keyboard");
     root.focus({ preventScroll: true });
     cancelAnimationFrame(frame);
     drag = { id: event.pointerId, y: event.clientY, position, lastY:event.clientY, lastTime:event.timeStamp, velocity:0 };
-    root.setPointerCapture(event.pointerId);
   });
   root.addEventListener("pointermove", event => {
     if (!drag || drag.id !== event.pointerId) return;
@@ -123,6 +132,9 @@ export function createWheel({ label, values, value, onChange, loop = false, rowH
     element: root,
     setOptions(options, selected) {
       cancelAnimationFrame(frame);
+      if (drag && root.hasPointerCapture(drag.id)) root.releasePointerCapture(drag.id);
+      drag = null;
+      wheelDelta = 0;
       values = options;
       target = position = Math.max(0, values.findIndex(item => item.value === selected));
       announce();
