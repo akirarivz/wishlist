@@ -57,7 +57,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     if (!viewport || !sheet.classList.contains("account-sheet")) return;
     const obscured = Math.max(0,window.innerHeight - viewport.height - viewport.offsetTop);
     sheet.style.setProperty("--account-viewport-height",viewport.height+"px");
-    sheet.style.setProperty("--account-keyboard-inset",obscured+"px");
+    sheet.style.setProperty("--account-keyboard-inset",(obscured > 80 ? obscured + 12 : 0)+"px");
   }
   window.visualViewport?.addEventListener("resize",updateSheetViewport);
   window.visualViewport?.addEventListener("scroll",updateSheetViewport);
@@ -65,7 +65,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
   let state,busy=false,activeId=null,activating=null,epoch=0,returnFocus=null,pending=null;
   function reset(mode) {
     const n=new Date();
-    state={mode,step:0,username:"",pin:[null,null,null,null],date:{year:n.getFullYear()-25,month:n.getMonth()+1,day:Math.min(n.getDate(),daysIn(n.getFullYear()-25,n.getMonth()+1))},avatar:null,message:""};
+    state={mode,step:0,furthestStep:0,username:"",pin:[null,null,null,null],date:{year:n.getFullYear()-25,month:n.getMonth()+1,day:Math.min(n.getDate(),daysIn(n.getFullYear()-25,n.getMonth()+1))},avatar:null,message:""};
   }
   reset("login");
   const claimKey="wishlist.guest-claim";
@@ -115,6 +115,9 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
   function setBusy(v) {
     busy=v;sheet.setAttribute("aria-busy",String(v));
     sheet.querySelectorAll("button,input").forEach(el=>el.disabled=v);
+    sheet.querySelectorAll("[data-account-step]").forEach(button=>{
+      button.disabled=v||!!pending||Number(button.dataset.accountStep)>state.furthestStep;
+    });
     sheet.querySelectorAll(".account-wheel").forEach(el=>{
       el.tabIndex=v?-1:0;
       el.setAttribute("aria-disabled",String(v));
@@ -176,14 +179,15 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       ["Avatar","Upload an avatar or tap Random Avatar to create one."]
     ][step]:["Sign in","Enter your nickname and choose your 4-digit PIN."];
     sheet.classList.add("account-sheet");sheet.setAttribute("role","dialog");sheet.setAttribute("aria-modal","true");sheet.setAttribute("aria-labelledby","a-title");
-    let html='<div class="account-head"><div><h2 id="a-title">'+texts[0]+'</h2><p>'+texts[1]+'</p></div><button id="a-close" type="button" aria-label="Close account access">×</button></div>';
+    let html='<div class="account-head"><div><h2 id="a-title">'+texts[0]+'</h2><p>'+texts[1]+'</p></div><button id="a-close" type="button" aria-label="Close account access"><span class="account-close-glyph" aria-hidden="true"></span></button></div>';
     if(step===0)html+='<div class="account-credentials"><label class="account-name"><input id="a-username" type="text" placeholder="Nickname" aria-label="Nickname" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" value="'+escape(state.username)+'" aria-describedby="a-message"><span class="account-placeholder" aria-hidden="true"><i></i>Nickname</span></label><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-summary"><output class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits" aria-live="off"></output><button type="button" id="a-pin-clear" aria-label="Clear PIN"><span class="account-clear-glyph" aria-hidden="true"></span></button></div></div>';
     if(register&&step===1)html+='<div class="account-birthday"><div class="account-age" id="a-age-number" aria-live="polite"></div><div class="account-date-wheels" id="a-date-wheels"></div><p class="account-date-error" id="a-date-error" role="status"></p></div>';
     if(register&&step===2)html+='<div class="account-avatar-step"><button id="a-avatar-upload" type="button" aria-label="Upload an avatar"><span id="a-avatar-preview"></span><span class="account-avatar-plus" aria-hidden="true">+</span></button><input id="a-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button id="a-avatar-random" type="button">Random Avatar</button></div>';
     if(register) {
-      html+='<div class="account-progress">';
-      if(step!==0&&!pending)html+='<button class="account-back" id="a-back" type="button" aria-label="Previous step">‹</button>';
-      html+='<div class="account-progress-dots" role="img" aria-label="Step '+(step+1)+' of 3">'+[0,1,2].map(i=>'<span class="'+(i===step?"current":"")+'"></span>').join("")+'</div></div>';
+      const stepNames = ["Nickname and PIN","Birthday","Avatar"];
+      html+='<nav class="account-progress" aria-label="Registration steps">';
+      html+=stepNames.map((name,i)=>'<button type="button" data-account-step="'+i+'" aria-label="'+name+'" '+(i===step?'aria-current="step" ':'')+(i>state.furthestStep||pending?'disabled ':'')+'><span></span></button>').join("");
+      html+='</nav>';
     }
     html+='<p class="account-message" id="a-message" role="alert" tabindex="-1">'+escape(state.message)+'</p><button class="account-primary" id="a-submit" type="button">'+actionLabel()+'</button>';
     sheet.innerHTML=html;
@@ -192,7 +196,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       $("a-username").oninput=e=>{state.username=e.target.value;updatePin()};
       $("a-username").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();advance()}};
       const wheels = state.pin.map((value,i) => createWheel({
-        label:"PIN digit "+(i+1)+" of 4",values:pinOptions,value,loop:true,
+        label:"PIN digit "+(i+1)+" of 4",rowHeight:36,edgeFade:3.5,values:pinOptions,value,loop:true,
         onChange(digit){state.pin[i]=digit;updatePin()},
       }));
       $("a-pin-wheels").append(...wheels.map(wheel=>wheel.element));
@@ -232,7 +236,19 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
         state.avatar={kind:"photo",file,url:URL.createObjectURL(file)};updateAvatar();
       };
     }
-    if($("a-back"))$("a-back").onclick=()=>{state.message="";state.step--;render()};
+    sheet.querySelectorAll("[data-account-step]").forEach(button=>{
+      button.onclick=()=>{
+        const nextStep=Number(button.dataset.accountStep);
+        if(busy||pending||nextStep>state.furthestStep||nextStep===state.step)return;
+        if(nextStep>state.step) {
+          if(state.pin.includes(null)||!/^[a-z0-9_]{3,24}$/.test(state.username.trim().toLowerCase())) {
+            showMessage("Choose a valid nickname and all four PIN digits.");return;
+          }
+          if(nextStep===2&&!validDate(state.date)){showMessage("Choose a valid birthday.");return;}
+        }
+        state.step=nextStep;state.message="";render();
+      };
+    });
     sheet.onpointerdown=()=>sheet.classList.remove("account-keyboard");
     sheet.onkeydown=e=>{
       if(e.key==="Tab"||e.key.startsWith("Arrow"))sheet.classList.add("account-keyboard");
@@ -252,12 +268,13 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       state.username=$("a-username").value.trim().toLowerCase();
       if(!/^[a-z0-9_]{3,24}$/.test(state.username)){showMessage("Use 3–24 Latin letters, digits, or underscores.");$("a-username").focus();return}
       if(state.pin.includes(null)){showMessage("Choose all four PIN digits.");$("a-pin-wheels").firstElementChild.focus();return}
-      if(state.mode==="register"){state.step=1;state.message="";render();return}
+      if(state.mode==="register"){state.step=1;state.furthestStep=Math.max(state.furthestStep,1);state.message="";render();return}
     }else if(state.step===1){
       if(!validDate(state.date)){showMessage("Choose a date that makes your age 0–99.");return}
-      state.step=2;state.message="";render();return;
+      state.step=2;state.furthestStep=2;state.message="";render();return;
     }
-    if(state.mode==="register"&&(!validDate(state.date)||!state.avatar))return;
+    state.username=state.username.trim().toLowerCase();
+    if(state.mode==="register"&&(!validDate(state.date)||!state.avatar||state.pin.includes(null)||!/^[a-z0-9_]{3,24}$/.test(state.username)))return;
     await submit();
   }
   async function submit() {
@@ -302,6 +319,10 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
   confirmation.innerHTML = '<form method="dialog"><h2 id="account-confirm-title"></h2><p id="account-confirm-description"></p><div class="account-confirm-actions"><button type="submit" value="keep" autofocus>Keep editing</button><button type="submit" value="close">Close</button></div></form>';
   document.body.append(confirmation);
   let confirmTrigger;
+  confirmation.addEventListener("pointerdown",()=>confirmation.classList.remove("account-keyboard"));
+  confirmation.addEventListener("keydown",event=>{
+    if(event.key==="Tab")confirmation.classList.add("account-keyboard");
+  });
   confirmation.addEventListener("close",()=>{
     if(confirmation.returnValue==="close")closeSheets();
     else if(sheet.classList.contains("account-sheet")) {
@@ -327,6 +348,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       ? "You can come back to finish saving your profile."
       : register ? "Your nickname, PIN, birthday, and avatar choices will be discarded."
       : "Your nickname and PIN will be cleared.";
+    confirmation.classList.remove("account-keyboard");
     confirmation.returnValue="keep";
     confirmation.showModal();
   }
