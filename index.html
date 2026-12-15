@@ -11,6 +11,17 @@
 <title>magic wish</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
+<!-- Fetch the first age first, then warm the cache for the remaining balloon digits. -->
+<link rel="preload" as="image" href="./assets/balloon-digits/2.png" fetchpriority="high">
+<link rel="preload" as="image" href="./assets/balloon-digits/3.png" fetchpriority="high">
+<link rel="preload" as="image" href="./assets/balloon-digits/0.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/1.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/4.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/5.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/6.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/7.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/8.png" fetchpriority="low">
+<link rel="preload" as="image" href="./assets/balloon-digits/9.png" fetchpriority="low">
 <link rel="stylesheet" href="account-auth.css">
 <link rel="stylesheet" href="balloon-digits.css">
 <link rel="stylesheet" href="login-screen.css">
