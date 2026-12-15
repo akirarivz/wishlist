@@ -415,7 +415,7 @@ const displayName = id => personById(id)?.name || "Friend";
 const isMine = id => !!S.me && id === S.me;
 function avatarHTML(id){
   const p = personById(id);
-  if(p?.avatar_url) return `<img src="${esc(p.avatar_url)}" alt="">`;
+  if(p?.avatar_url) return `<img src="${esc(p.avatar_url)}" alt="" decoding="async">`;
   const parts = (p?.name || "?").trim().split(/\s+/);
   return esc(((parts[0]||"?")[0] + (parts[1]?.[0]||"")).toUpperCase());
 }
@@ -742,21 +742,17 @@ async function hopTo(pid, fromEl){
 const RATIO_KEY = "magicwish.ratios";
 let RATIOS = {}; try{ RATIOS = JSON.parse(localStorage.getItem(RATIO_KEY) || "{}"); }catch(e){}
 let ratioT = null;
-function imgRatio(url){
-  if(RATIOS[url]) return RATIOS[url];
-  if(RATIOS[url] === undefined){
-    RATIOS[url] = 0;
-    const im = new Image(); im.referrerPolicy = "no-referrer";
-    im.onload = () => {
-      RATIOS[url] = Math.min(1.7, Math.max(.6, +(im.naturalHeight / im.naturalWidth).toFixed(3))) || 1;
-      try{ localStorage.setItem(RATIO_KEY, JSON.stringify(RATIOS)); }catch(e){}
-      clearTimeout(ratioT); ratioT = setTimeout(() => { if(S.view){ S.quietList = true; renderList(); } }, 120);
-    };
-    im.onerror = () => { RATIOS[url] = 1; };
-    im.src = url;
-  }
-  return 1;
-}
+function imgRatio(url){ return RATIOS[url] || 1; }
+$("lw").addEventListener("load",event=>{
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.naturalWidth) return;
+  const url = image.getAttribute("src");
+  if (!url || RATIOS[url]) return;
+  RATIOS[url] = Math.min(1.7,Math.max(.6,+(image.naturalHeight/image.naturalWidth).toFixed(3)));
+  try { localStorage.setItem(RATIO_KEY,JSON.stringify(RATIOS)); } catch {}
+  clearTimeout(ratioT);
+  ratioT = setTimeout(()=>{ if(S.view){ S.quietList=true; renderList(); } },120);
+},true);
 function renderList(){
   const pid = S.view; if(!pid) return;
   const mine = S.items.filter(i => i.person_id === pid);
@@ -809,7 +805,7 @@ function renderList(){
       colY[c] = y - top + h + 44 + r()*30;
       maxX = Math.max(maxX, x + w); bottom = Math.max(bottom, y + h + 30);
       const it_t = themeOf(it.theme);
-      const img = it.image_url ? `<img src="${esc(it.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc((it.name||"?")[0].toUpperCase());
+      const img = it.image_url ? `<img src="${esc(it.image_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : esc((it.name||"?")[0].toUpperCase());
       const rv = resOf(it), rvMine = rv && rv.person_id === S.me;
       cards += `<button class="card ${it.done?'done':''} ${rv && !rvMine ? 'taken' : ''}" data-id="${esc(it.id)}" style="left:${x}px;top:${y}px;width:${w}px;--d:${(.5 + r()*1).toFixed(2)};--r:${((r()-.5)*6).toFixed(2)};animation-delay:${120 + Math.min(k++,14)*45}ms">
       ${it_t ? `<span class="stk" title="${esc(it_t.n)}">${it_t.e}</span>` : ``}

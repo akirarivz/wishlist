@@ -1,5 +1,5 @@
 import { createWheel } from "./wheel-picker.js";
-import { createBalloonDigits } from "./balloon-digits.js";
+import { createBalloonDigits, preloadBalloonDigits } from "./balloon-digits.js";
 
 const digits = Array.from({length:10}, (_,value)=>({value,label:String(value)}));
 const months = Array.from({length:12}, (_,i)=>({value:i+1,label:new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2024,i,1)))}));
@@ -52,12 +52,16 @@ function avatarBlob(avatar,name) {
 export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegistration,openSheet,closeSheets}) {
   const sheet=document.getElementById("form"), $=id=>document.getElementById(id);
   const background = ["login-screen","home","list","dock","profile"].map($);
+  let viewportFrame = 0;
   function updateSheetViewport() {
     const viewport = window.visualViewport;
-    if (!viewport || !sheet.classList.contains("account-sheet")) return;
-    const obscured = Math.max(0,window.innerHeight - viewport.height - viewport.offsetTop);
-    sheet.style.setProperty("--account-viewport-height",viewport.height+"px");
-    sheet.style.setProperty("--account-keyboard-inset",(obscured > 80 ? obscured + 12 : 0)+"px");
+    if (!viewport || viewportFrame || !sheet.classList.contains("account-sheet")) return;
+    viewportFrame = requestAnimationFrame(()=>{
+      viewportFrame = 0;
+      if (!sheet.classList.contains("account-sheet") || viewport.scale !== 1) return;
+      sheet.style.setProperty("--account-viewport-height",viewport.height+"px");
+      sheet.style.setProperty("--account-viewport-top",viewport.offsetTop+"px");
+    });
   }
   window.visualViewport?.addEventListener("resize",updateSheetViewport);
   window.visualViewport?.addEventListener("scroll",updateSheetViewport);
@@ -180,7 +184,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     ][step]:["Sign in","Enter your nickname and choose your 4-digit PIN."];
     sheet.classList.add("account-sheet");sheet.setAttribute("role","dialog");sheet.setAttribute("aria-modal","true");sheet.setAttribute("aria-labelledby","a-title");
     let html='<div class="account-head"><div><h2 id="a-title">'+texts[0]+'</h2><p>'+texts[1]+'</p></div><button id="a-close" type="button" aria-label="Close account access"><span class="account-close-glyph" aria-hidden="true"></span></button></div>';
-    if(step===0)html+='<div class="account-credentials"><label class="account-name"><input id="a-username" type="text" placeholder="Nickname" aria-label="Nickname" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" value="'+escape(state.username)+'" aria-describedby="a-message"><span class="account-placeholder" aria-hidden="true"><i></i>Nickname</span></label><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-summary"><output class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits" aria-live="off"></output><button type="button" id="a-pin-clear" aria-label="Clear PIN"><span class="account-clear-glyph" aria-hidden="true"></span></button></div></div>';
+    if(step===0)html+='<div class="account-credentials"><label class="account-name"><input id="a-username" type="text" placeholder="Nickname" aria-label="Nickname" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" inputmode="text" enterkeyhint="done" value="'+escape(state.username)+'" aria-describedby="a-message"><span class="account-placeholder" aria-hidden="true"><i></i>Nickname</span></label><button type="button" class="account-name-done" id="a-name-done">Done</button><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-summary"><output class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits" aria-live="off"></output><button type="button" id="a-pin-clear" aria-label="Clear PIN"><span class="account-clear-glyph" aria-hidden="true"></span></button></div></div>';
     if(register&&step===1)html+='<div class="account-birthday"><div class="account-age" id="a-age-number" aria-live="polite"></div><div class="account-date-wheels" id="a-date-wheels"></div><p class="account-date-error" id="a-date-error" role="status"></p></div>';
     if(register&&step===2)html+='<div class="account-avatar-step"><button id="a-avatar-upload" type="button" aria-label="Upload an avatar"><span id="a-avatar-preview"></span><span class="account-avatar-plus" aria-hidden="true">+</span></button><input id="a-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button id="a-avatar-random" type="button">Random Avatar</button></div>';
     if(register) {
@@ -190,11 +194,43 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       html+='</nav>';
     }
     html+='<p class="account-message" id="a-message" role="alert" tabindex="-1">'+escape(state.message)+'</p><button class="account-primary" id="a-submit" type="button">'+actionLabel()+'</button>';
+    sheet.classList.remove("account-editing-name");
     sheet.innerHTML=html;
     $("a-close").onclick=requestClose;$("a-submit").onclick=advance;
     if(step===0){
-      $("a-username").oninput=e=>{state.username=e.target.value;updatePin()};
-      $("a-username").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();advance()}};
+      const nickname = $("a-username");
+      const compact = matchMedia("(pointer: coarse)").matches;
+      const readNickname = () => { state.username=nickname.value;updatePin(); };
+      nickname.addEventListener("input",readNickname);
+      nickname.addEventListener("compositionend",readNickname);
+      nickname.addEventListener("focus",()=>{
+        updateSheetViewport();
+        // Let the keyboard attach to the native input before shrinking the sheet.
+        if(compact) requestAnimationFrame(()=>{
+          if(document.activeElement===nickname)sheet.classList.add("account-editing-name");
+        });
+      });
+      nickname.addEventListener("blur",event=>{
+        readNickname();
+        if(event.relatedTarget!==$("a-name-done"))sheet.classList.remove("account-editing-name");
+      });
+      const finishNickname = () => {
+        readNickname();
+        sheet.focus({preventScroll:true});
+        sheet.classList.remove("account-editing-name");
+      };
+      const done = $("a-name-done");
+      done.addEventListener("pointerdown",event=>event.preventDefault());
+      done.onclick=finishNickname;
+      done.addEventListener("blur",event=>{
+        if (event.relatedTarget!==nickname) sheet.classList.remove("account-editing-name");
+      });
+      nickname.addEventListener("keydown",event=>{
+        if(event.key!=="Enter"||event.isComposing||event.keyCode===229)return;
+        event.preventDefault();
+        if(compact)finishNickname();
+        else if(!$("a-submit").disabled)advance();
+      });
       const wheels = state.pin.map((value,i) => createWheel({
         label:"PIN digit "+(i+1)+" of 4",rowHeight:48,edgeFade:2.25,visibleRows:3,centerScale:1.32,values:pinOptions,value,loop:true,
         onChange(digit){state.pin[i]=digit;updatePin()},
@@ -360,6 +396,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       if(!pending)reset(mode==="register"?"register":"login");
       sheet.tabIndex=-1;
       openSheet("form");
+      if(state.mode==="register")preloadBalloonDigits();
       render();
       updateSheetViewport();
       backgroundInert=background.map(element=>element.inert);
@@ -368,9 +405,9 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     closed(){
       if(confirmation.open)confirmation.close("keep");
       if(!pending&&state.avatar?.url)URL.revokeObjectURL(state.avatar.url);
-      sheet.classList.remove("account-sheet","account-keyboard");
+      sheet.classList.remove("account-sheet","account-keyboard","account-editing-name");
       sheet.style.removeProperty("--account-viewport-height");
-      sheet.style.removeProperty("--account-keyboard-inset");
+      sheet.style.removeProperty("--account-viewport-top");
       for(const attribute of ["role","aria-modal","aria-labelledby","tabindex","aria-busy"])sheet.removeAttribute(attribute);
       sheet.onkeydown=null;sheet.onpointerdown=null;sheet.innerHTML="";
       if(!activeId)background.forEach((element,i)=>{element.inert=backgroundInert[i]});
