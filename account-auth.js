@@ -52,6 +52,15 @@ function avatarBlob(avatar,name) {
 export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegistration,openSheet,closeSheets}) {
   const sheet=document.getElementById("form"), $=id=>document.getElementById(id);
   const background = ["login-screen","home","list","dock","profile"].map($);
+  function updateSheetViewport() {
+    const viewport = window.visualViewport;
+    if (!viewport || !sheet.classList.contains("account-sheet")) return;
+    const obscured = Math.max(0,window.innerHeight - viewport.height - viewport.offsetTop);
+    sheet.style.setProperty("--account-viewport-height",viewport.height+"px");
+    sheet.style.setProperty("--account-keyboard-inset",obscured+"px");
+  }
+  window.visualViewport?.addEventListener("resize",updateSheetViewport);
+  window.visualViewport?.addEventListener("scroll",updateSheetViewport);
   let backgroundInert = [];
   let state,busy=false,activeId=null,activating=null,epoch=0,returnFocus=null,pending=null;
   function reset(mode) {
@@ -113,7 +122,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     if($("a-submit"))$("a-submit").textContent=v?"Please wait…":actionLabel();
   }
   function updatePin() {
-    $("a-pin-display").textContent=state.pin.map(n=>n===null?"○":n).join("  ");
+    $("a-pin-display").textContent=state.pin.map(n=>n===null?"○":n).join(" ");
     $("a-pin-clear").disabled=state.pin.every(n=>n===null);
     $("a-submit").disabled=state.pin.includes(null)||!/^[a-z0-9_]{3,24}$/.test(state.username.trim().toLowerCase());
   }
@@ -168,11 +177,14 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     ][step]:["Sign in","Enter your nickname and choose your 4-digit PIN."];
     sheet.classList.add("account-sheet");sheet.setAttribute("role","dialog");sheet.setAttribute("aria-modal","true");sheet.setAttribute("aria-labelledby","a-title");
     let html='<div class="account-head"><div><h2 id="a-title">'+texts[0]+'</h2><p>'+texts[1]+'</p></div><button id="a-close" type="button" aria-label="Close account access">×</button></div>';
-    if(step===0)html+='<div class="account-credentials"><label class="account-name"><input id="a-username" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" value="'+escape(state.username)+'" aria-describedby="a-message"><span class="account-placeholder" aria-hidden="true"><i></i>Username</span></label><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-summary"><output class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits" aria-live="off"></output><button type="button" id="a-pin-clear" aria-label="Clear PIN"><span aria-hidden="true">×</span></button></div></div>';
+    if(step===0)html+='<div class="account-credentials"><label class="account-name"><input id="a-username" type="text" placeholder="Nickname" aria-label="Nickname" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" value="'+escape(state.username)+'" aria-describedby="a-message"><span class="account-placeholder" aria-hidden="true"><i></i>Nickname</span></label><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-summary"><output class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits" aria-live="off"></output><button type="button" id="a-pin-clear" aria-label="Clear PIN"><span class="account-clear-glyph" aria-hidden="true"></span></button></div></div>';
     if(register&&step===1)html+='<div class="account-birthday"><div class="account-age" id="a-age-number" aria-live="polite"></div><div class="account-date-wheels" id="a-date-wheels"></div><p class="account-date-error" id="a-date-error" role="status"></p></div>';
     if(register&&step===2)html+='<div class="account-avatar-step"><button id="a-avatar-upload" type="button" aria-label="Upload an avatar"><span id="a-avatar-preview"></span><span class="account-avatar-plus" aria-hidden="true">+</span></button><input id="a-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button id="a-avatar-random" type="button">Random Avatar</button></div>';
-    if(register)html+='<div class="account-progress" aria-label="Step '+(step+1)+' of 3">'+[0,1,2].map(i=>'<span class="'+(i===step?"current":"")+'"></span>').join("")+'</div>';
-    if(step!==0&&!pending)html+='<button class="account-back" id="a-back" type="button">Back</button>';
+    if(register) {
+      html+='<div class="account-progress">';
+      if(step!==0&&!pending)html+='<button class="account-back" id="a-back" type="button" aria-label="Previous step">‹</button>';
+      html+='<div class="account-progress-dots" role="img" aria-label="Step '+(step+1)+' of 3">'+[0,1,2].map(i=>'<span class="'+(i===step?"current":"")+'"></span>').join("")+'</div></div>';
+    }
     html+='<p class="account-message" id="a-message" role="alert" tabindex="-1">'+escape(state.message)+'</p><button class="account-primary" id="a-submit" type="button">'+actionLabel()+'</button>';
     sheet.innerHTML=html;
     $("a-close").onclick=requestClose;$("a-submit").onclick=advance;
@@ -193,7 +205,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     }else if(step===1){
       const now=new Date();
       const dayOptions = () => Array.from({length:daysIn(state.date.year,state.date.month)},(_,i)=>({value:i+1,label:String(i+1)}));
-      const dayWheel = createWheel({label:"Birth day",values:dayOptions(),value:state.date.day,loop:true,
+      const dayWheel = createWheel({label:"Birth day",rowHeight:29,edgeFade:3.5,values:dayOptions(),value:state.date.day,loop:true,
         onChange(day){state.date.day=day;updateAge()}});
       const update = (part,value) => {
         const previousLength = daysIn(state.date.year,state.date.month);
@@ -205,9 +217,9 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
         }
         updateAge();
       };
-      const monthWheel=createWheel({label:"Birth month",values:months,value:state.date.month,loop:true,onChange:v=>update("month",v)});
+      const monthWheel=createWheel({label:"Birth month",rowHeight:29,edgeFade:3.5,values:months,value:state.date.month,loop:true,onChange:v=>update("month",v)});
       const years=Array.from({length:101},(_,i)=>({value:now.getFullYear()-100+i,label:String(now.getFullYear()-100+i)}));
-      const yearWheel=createWheel({label:"Birth year",values:years,value:state.date.year,onChange:v=>update("year",v)});
+      const yearWheel=createWheel({label:"Birth year",rowHeight:29,edgeFade:3.5,values:years,value:state.date.year,onChange:v=>update("year",v)});
       $("a-date-wheels").append(dayWheel.element,monthWheel.element,yearWheel.element);updateAge();
     }else{
       updateAvatar();
@@ -221,7 +233,9 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       };
     }
     if($("a-back"))$("a-back").onclick=()=>{state.message="";state.step--;render()};
+    sheet.onpointerdown=()=>sheet.classList.remove("account-keyboard");
     sheet.onkeydown=e=>{
+      if(e.key==="Tab"||e.key.startsWith("Arrow"))sheet.classList.add("account-keyboard");
       if(e.key==="Escape"){e.preventDefault();requestClose();return}
       if(e.key!=="Tab")return;
       const items=[...sheet.querySelectorAll("button:not([disabled]),input:not([disabled]):not([hidden]),.account-wheel[tabindex='0']")].filter(el=>el.offsetParent!==null);
@@ -281,12 +295,40 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
     }catch(error){showMessage(error.message||"Could not connect. Please try again.")}
     finally{setBusy(false)}
   }
+  const confirmation = document.createElement("dialog");
+  confirmation.className = "account-confirm";
+  confirmation.setAttribute("aria-labelledby","account-confirm-title");
+  confirmation.setAttribute("aria-describedby","account-confirm-description");
+  confirmation.innerHTML = '<form method="dialog"><h2 id="account-confirm-title"></h2><p id="account-confirm-description"></p><div class="account-confirm-actions"><button type="submit" value="keep" autofocus>Keep editing</button><button type="submit" value="close">Close</button></div></form>';
+  document.body.append(confirmation);
+  let confirmTrigger;
+  confirmation.addEventListener("close",()=>{
+    if(confirmation.returnValue==="close")closeSheets();
+    else if(sheet.classList.contains("account-sheet")) {
+      const trigger = confirmTrigger instanceof HTMLButtonElement ? confirmTrigger : $("a-close");
+      trigger?.focus({preventScroll:true});
+    }
+    confirmTrigger=null;
+  });
+  confirmation.addEventListener("click",event=>{
+    if(event.target===confirmation)confirmation.close("keep");
+  });
+
   function requestClose() {
-    if (busy) return;
-    const prompt = pending ? "Close this window? You can return to finish saving your profile."
-      : state.mode === "register" ? "Close registration? Your entries will be discarded."
-      : "Close the sign-in window?";
-    if (window.confirm(prompt)) closeSheets();
+    if (busy || confirmation.open) return;
+    confirmTrigger = document.activeElement;
+    if (confirmTrigger instanceof HTMLInputElement) {
+      // Restoring focus here would immediately reopen the phone keyboard.
+      $("a-close").focus({preventScroll:true});
+    }
+    const register = state.mode==="register";
+    $("account-confirm-title").textContent = register ? "Close registration?" : "Close sign in?";
+    $("account-confirm-description").textContent = pending
+      ? "You can come back to finish saving your profile."
+      : register ? "Your nickname, PIN, birthday, and avatar choices will be discarded."
+      : "Your nickname and PIN will be cleared.";
+    confirmation.returnValue="keep";
+    confirmation.showModal();
   }
   const api={
     restore,isBusy:()=>busy,requestClose,
@@ -297,14 +339,17 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       sheet.tabIndex=-1;
       openSheet("form");
       render();
+      updateSheetViewport();
       backgroundInert=background.map(element=>element.inert);
       background.forEach(element=>{element.inert=true});
     },
     closed(){
       if(!pending&&state.avatar?.url)URL.revokeObjectURL(state.avatar.url);
-      sheet.classList.remove("account-sheet");
+      sheet.classList.remove("account-sheet","account-keyboard");
+      sheet.style.removeProperty("--account-viewport-height");
+      sheet.style.removeProperty("--account-keyboard-inset");
       for(const attribute of ["role","aria-modal","aria-labelledby","tabindex","aria-busy"])sheet.removeAttribute(attribute);
-      sheet.onkeydown=null;sheet.innerHTML="";
+      sheet.onkeydown=null;sheet.onpointerdown=null;sheet.innerHTML="";
       if(!activeId)background.forEach((element,i)=>{element.inert=backgroundInert[i]});
       if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
       returnFocus=null;

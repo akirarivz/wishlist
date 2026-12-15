@@ -1,11 +1,14 @@
 // Tracks a fractional row while dragging and eases to the selected row on release.
-export function createWheel({ label, values, value, onChange, loop = false }) {
+export function createWheel({ label, values, value, onChange, loop = false, rowHeight = 46, edgeFade = 2.25 }) {
   const root = document.createElement("div");
   root.className = "account-wheel";
   root.tabIndex = 0;
   root.setAttribute("role", "spinbutton");
   root.setAttribute("aria-label", label);
   root.setAttribute("aria-valuemin", "0");
+  const stepAngle = 22;
+  const radiansPerRow = stepAngle * Math.PI / 180;
+  const radius = rowHeight / Math.sin(radiansPerRow);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const slots = Array.from({ length: 9 }, () => {
     const slot = document.createElement("span");
@@ -25,12 +28,11 @@ export function createWheel({ label, values, value, onChange, loop = false }) {
     slots.forEach((slot, i) => {
       const row = center + i - 4;
       const offset = row - position;
-      const angle = offset * 23 * Math.PI / 180;
-      const visible = Math.abs(offset) < 3.9 && (loop || row >= 0 && row < values.length);
-      const radius = root.closest(".account-date-wheels") ? 69 : 103;
+      const angle = offset * radiansPerRow;
+      const visible = Math.abs(offset) < 3.9 && Math.abs(offset) < edgeFade && (loop || row >= 0 && row < values.length);
       slot.textContent = visible ? values[resolve(row)].label : "";
-      slot.style.transform = `translate(-50%,-50%) translate3d(0,${Math.sin(angle)*radius}px,${(Math.cos(angle)-1)*radius}px) rotateX(${-offset*23}deg)`;
-      slot.style.opacity = visible ? String(Math.max(0, 1 - Math.abs(offset) * .25)) : "0";
+      slot.style.transform = `translate(-50%,-50%) translate3d(0,${Math.sin(angle)*radius}px,${(Math.cos(angle)-1)*radius}px) rotateX(${-offset*stepAngle}deg)`;
+      slot.style.opacity = visible ? String(Math.max(0, 1 - Math.abs(offset) / edgeFade) ** 1.7) : "0";
     });
   }
 
@@ -74,14 +76,19 @@ export function createWheel({ label, values, value, onChange, loop = false }) {
   root.addEventListener("pointerdown", event => {
     if (disabled() || drag || event.button !== 0) return;
     event.preventDefault();
+    root.closest(".account-sheet")?.classList.remove("account-keyboard");
     root.focus({ preventScroll: true });
     cancelAnimationFrame(frame);
-    drag = { id: event.pointerId, y: event.clientY, position };
+    drag = { id: event.pointerId, y: event.clientY, position, lastY:event.clientY, lastTime:event.timeStamp, velocity:0 };
     root.setPointerCapture(event.pointerId);
   });
   root.addEventListener("pointermove", event => {
     if (!drag || drag.id !== event.pointerId) return;
-    const next = drag.position + (drag.y - event.clientY) / 32;
+    const elapsed = Math.max(1,event.timeStamp - drag.lastTime);
+    drag.velocity = (drag.lastY - event.clientY) / elapsed;
+    drag.lastY = event.clientY;
+    drag.lastTime = event.timeStamp;
+    const next = drag.position + (drag.y - event.clientY) / rowHeight;
     position = loop ? next : clamp(next);
     select(Math.round(position), false);
     if (reducedMotion.matches) position = target;
@@ -91,8 +98,10 @@ export function createWheel({ label, values, value, onChange, loop = false }) {
     if (!drag || drag.id !== event.pointerId) return;
     const offset = event.clientY - (root.getBoundingClientRect().top + root.clientHeight / 2);
     const tap = event.type === "pointerup" && Math.abs(event.clientY - drag.y) < 7;
+    const flick = !tap && event.type === "pointerup" && !reducedMotion.matches && event.timeStamp - drag.lastTime < 90;
+    const coast = flick ? Math.max(-4,Math.min(4,drag.velocity * 125 / rowHeight)) : 0;
     drag = null;
-    select(tap ? target + (Math.abs(offset) > 21 ? Math.sign(offset) : 0) : Math.round(position));
+    select(tap ? Math.round(position) + (Math.abs(offset) > rowHeight / 2 ? Math.sign(offset) : 0) : Math.round(position + coast));
   };
   root.addEventListener("pointerup", release);
   root.addEventListener("pointercancel", release);

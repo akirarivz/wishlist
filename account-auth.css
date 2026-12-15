@@ -1,9 +1,10 @@
 /* Figma account dialogs: scoped to the signed-out Wishlist welcome screen. */
 #form.account-sheet {
-  left: 50%; right: auto; bottom: calc(env(safe-area-inset-bottom) + 16px);
-  width: min(354px, calc(100vw - 32px)); max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px); max-height: min(730px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 36px));
+  left: 50%; right: auto; bottom: max(calc(env(safe-area-inset-bottom) + 16px), var(--account-keyboard-inset,0px));
+  width: min(354px, calc(100% - 32px)); max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px); max-height: min(730px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 36px));
+  max-height: min(730px, calc(var(--account-viewport-height,100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px));
   overflow-y: auto; overscroll-behavior: contain;
-  padding: 24px; background: var(--card); color: var(--ink);
+  padding: clamp(16px, 6vw, 24px); background: var(--card); color: var(--ink);
   border: 1px solid var(--line); border-radius: 42px;
   box-shadow: 0 12px 32px rgba(51,59,79,.18);
   transform: translate(-50%, calc(100% + 110px));
@@ -17,27 +18,27 @@
 .account-sheet #a-close { width:44px; height:44px; flex:none; border-radius:50%; background:var(--chip); color:var(--ink2); font-size:23px; line-height:1; }
 .account-credentials { margin-top:24px; }
 .account-name { position:relative; display:block; min-height:60px; font-size:clamp(1.5rem,8vw,2rem); }
-.account-name input { width:100%; min-height:60px; border:0; outline:0; background:transparent; text-align:center; color:var(--ink); font-size:inherit; }
-.account-name input::placeholder { color:var(--mute); }
+.account-name input { width:100%; min-height:60px; border:0; outline:0; background:transparent; text-align:center; color:var(--ink); font-size:inherit; caret-color:var(--ink); }
+.account-name input::placeholder { color:var(--ink2); opacity:.48; }
 .account-name input:placeholder-shown:not(:focus)::placeholder { color:transparent; }
-.account-placeholder { position:absolute; inset:0; display:none; justify-content:center; align-items:center; gap:.2ch; color:var(--mute); pointer-events:none; }
+.account-placeholder { position:absolute; inset:0; display:none; justify-content:center; align-items:center; gap:.2ch; color:color-mix(in srgb,var(--ink2) 48%,var(--card)); pointer-events:none; }
 .account-name input:placeholder-shown:not(:focus) + .account-placeholder { display:flex; }
 .account-placeholder i { width:2px; height:1.1em; background:var(--ink2); animation:account-caret 1.35s ease-in-out infinite alternate; }
 @keyframes account-caret { 0%,25% { opacity:1; } 85%,100% { opacity:0; } }
-.account-pin-wheels { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; height:184px; margin-top:12px; }
-.account-date-wheels { display:grid; grid-template-columns:1fr 1.75fr 1.25fr; gap:0; height:170px; background:var(--card); }
+.account-pin-wheels { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(8px,3vw,16px); height:clamp(144px, 21dvh, 174px); margin-top:16px; }
+.account-date-wheels { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.85fr) minmax(0,1.15fr); gap:0; height:clamp(145px, 20dvh, 170px); background:var(--card); }
 .account-wheel { position:relative; height:100%; min-width:0; overflow:hidden; outline:0; cursor:ns-resize; touch-action:none; perspective:250px;  user-select:none; }
-.account-wheel::before, .account-wheel::after { content:""; position:absolute; left:0; right:0; height:30%; z-index:2; pointer-events:none; }
-.account-wheel::before { top:0; background:linear-gradient(var(--card),transparent); }
-.account-wheel::after { bottom:0; background:linear-gradient(transparent,var(--card)); }
-.account-wheel-slot { position:absolute; left:50%; top:50%; width:100%; height:42px; display:flex; align-items:center; justify-content:center; backface-visibility:hidden; transform-origin:center; color:var(--ink2); white-space:nowrap; font-size:clamp(1.65rem,9vw,2.65rem); line-height:1; pointer-events:none; }
+.account-wheel-slot { position:absolute; left:50%; top:50%; width:100%; height:42px; display:flex; align-items:center; justify-content:center; backface-visibility:hidden; transform-origin:center; color:var(--ink2); white-space:nowrap; font-size:clamp(1.85rem,10vw,2.75rem); font-variant-numeric:tabular-nums; line-height:1; pointer-events:none; }
 .account-date-wheels .account-wheel-slot { font-size:clamp(.875rem,3.9vw,1.125rem); height:32px; }
 .account-date-wheels .account-wheel { z-index:1; }
 .account-date-wheels::before { content:""; position:absolute; left:0; right:0; top:calc(50% - 16px); height:32px; background:var(--chip); border-radius:20px; pointer-events:none; }
-.account-pin-summary { display:flex; align-items:center; justify-content:center; }
+.account-pin-summary { display:flex; align-items:center; justify-content:center; gap:4px; margin-top:4px; }
 #a-pin-clear { width:44px; height:44px; display:grid; place-items:center; border-radius:50%; }
-#a-pin-clear span { width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:var(--chip); }
-.account-pin-display { text-align:center; font-variant-numeric:tabular-nums; font-size:14px; letter-spacing:.15em; }
+.account-clear-glyph { position:relative; width:24px; height:24px; border-radius:50%; background:var(--chip); }
+.account-clear-glyph::before, .account-clear-glyph::after { content:""; position:absolute; left:50%; top:50%; width:10px; height:1px; border-radius:1px; background:var(--ink2); transform:translate(-50%,-50%) rotate(45deg); }
+.account-clear-glyph::after { transform:translate(-50%,-50%) rotate(-45deg); }
+#a-pin-clear:disabled { opacity:.5; cursor:default; }
+.account-pin-display { text-align:center; font-variant-numeric:tabular-nums; font-size:14px; word-spacing:.35em; }
 .account-birthday { margin-top:16px; }
 .account-age { height:104px; position:relative; display:grid; justify-items:center; align-items:start; }
 .account-age .balloon-digits { grid-area:1 / 1; --balloon-height:clamp(74px,23vw,98px); animation:account-age-in .24s ease-out both; }
@@ -48,7 +49,8 @@
 @keyframes account-age-out { to { opacity:0; translate:0 -7px; } }
 @keyframes account-balloon-float { from { translate:0 2px; } to { translate:0 -5px; } }
 .account-date-wheels { position:relative; }
-.account-date-error { min-height:16px; margin:2px 0 0; font-size:12px; text-align:center; color:var(--ink2); }
+.account-date-error:empty { display:none; }
+.account-date-error { margin:2px 0 0; font-size:12px; text-align:center; color:var(--ink2); }
 .account-avatar-step { display:flex; flex-direction:column; align-items:center; gap:8px; margin:24px 0 10px; }
 #a-avatar-upload { position:relative; width:140px; height:140px; border-radius:50%; }
 #a-avatar-preview { display:grid; place-items:center; width:100%; height:100%; border-radius:50%; overflow:hidden; font-size:80px; font-weight:700; color:var(--ink); }
@@ -56,22 +58,38 @@
 .account-avatar-plus { position:absolute; right:7px; bottom:7px; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--card); color:var(--ink); font-size:24px; box-shadow:0 2px 6px var(--shade); pointer-events:none; }
 #a-avatar-upload:not(.has-avatar) .account-avatar-plus { inset:0; width:auto; height:auto; background:transparent; box-shadow:none; color:var(--mute); font-size:36px; }
 #a-avatar-random { min-height:44px; padding:8px 16px; font-size:13px; font-weight:600; }
-.account-progress { display:flex; justify-content:center; align-items:center; gap:6px; height:20px; margin:8px 0 20px; }
+.account-progress { position:relative; display:grid; place-items:center; min-height:44px; margin:0 0 8px; }
+.account-progress-dots { display:flex; align-items:center; gap:6px; }
+.account-back { position:absolute; inset-inline-start:0; inset-block-start:0; width:44px; height:44px; border-radius:50%; color:var(--ink2); font-size:1.5rem; }
+.account-credentials + .account-message:empty + .account-primary { margin-top:16px; }
 .account-progress span { width:8px; height:8px; background:var(--soft); border-radius:10px; }
 .account-progress .current { width:22px; background:var(--ink); }
 .account-message { margin:0; color:var(--ink); font-size:13px; line-height:1.4; }
 .account-message:empty { display:none; }
 .account-primary { display:block; width:100%; min-height:50px; border-radius:25px; background:var(--ink); color:var(--bg); font-size:15px; font-weight:600; }
 .account-primary:disabled { opacity:.2; cursor:default; }
-.account-switch, .account-back { display:block; min-height:44px; margin:8px auto 0; padding:8px 12px; font-size:13px; color:var(--ink2); }
-.account-sheet :is(button,input,.account-wheel):focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+.account-sheet button:focus-visible, .account-confirm button:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+.account-sheet input:focus, .account-sheet .account-wheel:focus { outline:none; }
+.account-keyboard .account-name:focus-within::after, .account-keyboard .account-wheel:focus::after { content:""; position:absolute; inset:auto 20% 2px; height:2px; border-radius:2px; background:var(--ink2); pointer-events:none; }
+
+.account-confirm {
+  width:min(340px,calc(100% - 40px)); max-height:calc(100dvh - 32px); overflow:auto;
+  border:1px solid var(--line); padding:24px; border-radius:28px;
+  background:var(--card); color:var(--ink); box-shadow:0 16px 40px var(--shade);
+}
+.account-confirm::backdrop { background:rgba(0,0,0,.55); }
+.account-confirm h2 { margin:0; font-size:1.35rem; line-height:1.25; }
+.account-confirm p { margin:8px 0 20px; font-size:.94rem; line-height:1.45; color:var(--ink2); }
+.account-confirm-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.account-confirm-actions button { flex:1 1 110px; min-height:44px; padding:8px 12px; border-radius:999px; background:var(--chip); color:var(--ink); font-weight:600; }
+.account-confirm-actions button[value="close"] { background:var(--ink); color:var(--bg); }
+.account-confirm[open] { animation:account-confirm-in .18s ease-out; }
+@keyframes account-confirm-in { from { opacity:0; transform:translateY(7px) scale(.985); } }
 .account-sheet [hidden] { display:none !important; }
 @media (max-height:700px) {
-  #form.account-sheet { bottom:calc(env(safe-area-inset-bottom) + 12px); }
-  .account-pin-wheels { height:145px; }
-  .account-date-wheels { height:145px; }
+  #form.account-sheet { bottom:max(calc(env(safe-area-inset-bottom) + 12px), var(--account-keyboard-inset,0px)); }
 }
 @media (prefers-reduced-motion:reduce) {
-  #form.account-sheet.on, .account-placeholder i, .account-age .balloon-digits, .account-age .balloon-digit { animation:none; }
+  #form.account-sheet.on, .account-confirm[open], .account-placeholder i, .account-age .balloon-digits, .account-age .balloon-digit { animation:none; }
   .account-age .account-age-out { display:none; }
 }
