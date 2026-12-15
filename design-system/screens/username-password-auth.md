@@ -1,9 +1,27 @@
 # Account access
 
-Registration: unique nickname, four-digit PIN and repeated PIN. Login: nickname and four-digit PIN. Nicknames use 3–24 ASCII letters, digits or underscores, normalized to lowercase. PINs use exactly four ASCII digits, including leading zeros.
+## Source and layout
 
-Existing nicknames produce a sign-in prompt. Invalid credentials, password mismatch, offline and throttled requests keep the form available with an accessible message. Submit is disabled while requests run. Focus stays within the dialog and returns to its opener on close. Existing light/dark tokens and 44px controls are retained.
+Figma nodes: sign-in and credentials `594:479`, birthday `555:2980`, avatar `537:515`. The Wishlist product is the pre-existing vanilla JavaScript app inside `Wishlist/`; its auth dialog uses the app's existing CSS variables and Supabase session. Each dialog is a floating, rounded bottom sheet above the welcome scene. Registration has three visual sheets for four pieces of information: nickname, PIN, birthday, avatar. Sign-in uses only the first sheet.
 
-Signed-in members can see registered profiles. Sign-out clears account data and closes account-specific views. Existing signed guest sessions can claim their own wishes during registration.
+## Credentials
 
-The signed-out entry is now the Figma-based welcome screen described in `login-welcome.md`. Sign in and Create account open the existing bottom sheet on demand; closing it returns to the welcome scene. The public directory can still load behind that scene, but only public fields load before sign-in. After authentication, the existing spiral of profile circles is shown. Existing theme, safe-area and focus behavior are preserved. PIN inputs are masked, have a numeric keyboard and preserve leading zeros.
+Nickname uses 3–24 ASCII letters, digits, or underscores, normalized to lowercase. The PIN has four individual 3D wheels. A digit counts as chosen only after the user touches, drags, scrolls, or uses the keyboard on that wheel. Selected digits appear below the wheels; the action is disabled until all four are chosen and nickname is valid. The wheel is a labeled spinbutton supporting pointer drag, tap, mouse wheel, arrow keys, Home/End, and direct digit keys. Leading zeroes are preserved. Existing Supabase nickname/PIN derivation is unchanged; the four-digit PIN is not stronger merely because its Auth password is SHA-256 encoded.
+
+## Registration
+
+1. Choose a nickname and all four PIN digits.
+2. Choose day, month, and year using 3D wheels. Silver balloon digit assets from `assets/balloon-digits/` display the live age above. Birthdate must be real, not future, and give age 0–99 inclusive. Days are clamped when month or year changes.
+3. Upload a JPG, PNG, or WebP avatar, or tap Random Avatar. Random uses a curated gradient, the nickname's first letter, a matching foreground color, and a randomly chosen font. It is rendered to PNG and saved like an uploaded avatar.
+
+The existing `people.birthday` and `people.avatar_url` fields store the result. After Auth creates the account, the profile RPC provisions the owner profile; birthday and avatar are saved before the friends screen opens. If saving fails, the dialog stays open and the user may retry. Existing signed guest wishes may be claimed. No Supabase schema change is required.
+
+## Session and states
+
+Returning signed-in users skip the welcome scene after session restoration and see the friends screen. Sign-in and sign-up both land on friends; old hash destinations are cleared. Sign-out restores welcome. Auth, upload, and profile errors keep the current sheet available with an accessible message. While a request runs, controls are disabled. The close button, Escape, scrim, focus trap, and focus return work across all sheets.
+
+The first screen remains `login-welcome.md`. All interface text is English. The gradients and silver balloons are user-requested scoped visual exceptions to the root monochrome project rules; the Wishlist app keeps its own existing stack. Controls have accessible labels, visible focus, reduced-motion behavior, safe-area spacing, and a scrollable sheet on short viewports.
+
+## User review
+
+Review four PIN wheels and leading zeroes; sign-in; 99-year boundary and future date; live age balloons; avatar upload and Random Avatar; returning sessions; sign-out; small viewport and dark theme. Project rules reserve builds, tests, browser/device checks, and screenshots for an explicit user request.

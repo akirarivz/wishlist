@@ -328,7 +328,7 @@
 </head>
 <body>
 
-<section id="login-screen" aria-label="Welcome to magic wish">
+<section id="login-screen" aria-label="Welcome to magic wish" hidden>
   <div class="login-scene" aria-label="Interactive wishlist preview">
     <div class="login-age" id="login-age" aria-hidden="true"></div>
     <button class="login-avatar" id="login-avatar" type="button" aria-label="Preview Sonya's wishlist. Show another preview"></button>
@@ -601,14 +601,24 @@ const loginScreen = createLoginScreen({
 const accountAuth = createAccountAuth({
   sb, openSheet, closeSheets,
   toggleTheme(){ lsSet(MODE_KEY, isDark() ? "light" : "dark"); applyMode(); },
+  async saveRegistration(user, profileId, registration){
+    const blob = registration.avatarBlob.type === "image/png"
+      ? registration.avatarBlob
+      : await shrink(registration.avatarBlob, 512, true);
+    const avatar_url = await uploadImage(blob, user.id);
+    const { error } = await sb.from("people").update({
+      birthday: registration.birthday,
+      avatar_url,
+    }).eq("id", profileId);
+    if(error) throw error;
+  },
   async onReady(user, primaryProfile){
     sessionUserId = user.id; S.me = primaryProfile; S.authenticated = true;
     try { await load(); } catch(error) { S.authenticated = false; renderHome(); throw error; }
     if(!S.authenticated || sessionUserId !== user.id) return;
     loginScreen.hide();
     startLiveUpdates();
-    const id = location.hash.slice(1);
-    if(id && id !== "profile" && personById(id) && !S.view) fallInto(id, document.querySelector(`.person[data-person="${CSS.escape(id)}"] .av`));
+    if(location.hash) history.replaceState(null, "", location.pathname + location.search);
   },
   async onSignedOut(){
     clearTimeout(reloadT);
@@ -627,9 +637,9 @@ const accountAuth = createAccountAuth({
 });
 (async () => {
   try {
-    if(!await accountAuth.restore()){ renderHome(); await loadDirectory(); }
+    if(!await accountAuth.restore()){ loginScreen.show(); renderHome(); await loadDirectory(); }
   } catch(error) {
-    S.authenticated = false; renderHome(); loadDirectory();
+    S.authenticated = false; loginScreen.show(); renderHome(); loadDirectory();
     toast("Couldn't load your account. Please try signing in again.");
   }
 })();
@@ -1121,10 +1131,10 @@ function shrink(file, max, square){
     img.onerror = rej; img.src = u;
   });
 }
-async function uploadImage(blob){
+async function uploadImage(blob, ownerId = sessionUserId){
   const png = blob.type === "image/png";
-  if(!sessionUserId) throw new Error("A session is required to upload images");
-  const path = `${sessionUserId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${png ? "png" : "jpg"}`;
+  if(!ownerId) throw new Error("A session is required to upload images");
+  const path = `${ownerId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${png ? "png" : "jpg"}`;
   const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: png ? "image/png" : "image/jpeg", upsert:false });
   if(error) throw error;
   return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;

@@ -212,7 +212,14 @@ export function createLoginScreen({ onSignIn, onRegister }) {
   const underlying = ["home", "list", "dock", "profile"].map(id => document.getElementById(id));
   const api = {
     show() {
+      const wasHidden = screen.hidden;
       screen.hidden = false;
+      if (wasHidden) {
+        cancelAnimationFrame(raf); raf = 0;
+        objects.forEach(object => object.element.remove());
+        objects = []; swapping = false;
+        enter(profileIndex);
+      }
       underlying.forEach(element => { element.inert = true; });
     },
     hide() {
@@ -221,6 +228,5 @@ export function createLoginScreen({ onSignIn, onRegister }) {
     },
   };
   enter(0);
-  api.show();
   return api;
 }
