@@ -3,13 +3,27 @@ import { createBalloonDigits } from "./balloon-digits.js";
 
 const digits = Array.from({length:10}, (_,value)=>({value,label:String(value)}));
 const months = Array.from({length:12}, (_,i)=>({value:i+1,label:new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2024,i,1)))}));
-const palettes = [
-  ["#c8b5f0","#f8bad5","#251b4b","Georgia"],
-  ["#f6d7a4","#ed9e97","#4b2430","Trebuchet MS"],
-  ["#92c8d1","#b4b1e9","#20304a","Georgia"],
-  ["#c4ddad","#ebd3a0","#253c28","Arial"],
-  ["#eab6c3","#a9a9db","#3f244a","Arial Black"],
+const pinOptions = [{value:null,label:"–",spokenLabel:"No digit selected"}, ...digits];
+const avatarColors = [
+  ["#c8b5f0","#f8bad5","#251b4b"], ["#f6d7a4","#ed9e97","#4b2430"],
+  ["#92c8d1","#b4b1e9","#20304a"], ["#c4ddad","#ebd3a0","#253c28"],
+  ["#eab6c3","#a9a9db","#3f244a"], ["#9edfd4","#d4ebad","#123a35"],
+  ["#ffcfae","#ffdfeb","#592c3a"], ["#bdd3fa","#daf8f5","#233b66"],
+  ["#e3c8ff","#fff1b7","#483658"], ["#debfb3","#f4d5ed","#492a34"],
 ];
+const avatarGradients = avatarColors.flatMap(([from,to,ink]) =>
+  [45, 135, 205].map(angle => ({from,to,ink,angle}))
+);
+const avatarFonts = [
+  'Georgia, serif', '"Times New Roman", serif', 'Palatino, serif',
+  '"Baskerville", serif', '"Didot", serif', 'Arial, sans-serif',
+  '"Trebuchet MS", sans-serif', 'Verdana, sans-serif', '"Gill Sans", sans-serif',
+  'Menlo, monospace',
+].flatMap(family => [400, 600, 800].map(weight => ({family,weight})));
+function differentIndex(length, previous = -1) {
+  const index = Math.floor(Math.random() * (length - Number(previous >= 0)));
+  return previous >= 0 && index >= previous ? index + 1 : index;
+}
 const escape = s => String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const daysIn = (y,m) => new Date(y,m,0).getDate();
 function ageOf(d) {
@@ -21,21 +35,28 @@ function validDate(d) {
   return x.getFullYear()===d.year&&x.getMonth()+1===d.month&&x.getDate()===d.day&&age>=0&&age<=99;
 }
 function avatarBlob(avatar,name) {
-  if(avatar.kind==="photo") return Promise.resolve(avatar.file);
   const c=document.createElement("canvas");c.width=c.height=512;
-  const x=c.getContext("2d"), [a,b,ink,font]=avatar.palette, g=x.createLinearGradient(0,0,512,512);
-  g.addColorStop(0,a);g.addColorStop(1,b);x.fillStyle=g;x.fillRect(0,0,512,512);
-  x.fillStyle=ink;x.textAlign="center";x.textBaseline="middle";x.font="bold 300px "+font;
+  const x = c.getContext("2d");
+  const {from,to,ink,angle} = avatarGradients[avatar.gradient];
+  const {family,weight} = avatarFonts[avatar.font];
+  const radians = angle * Math.PI / 180;
+  const dx = Math.sin(radians), dy = -Math.cos(radians);
+  const distance = 256 * (Math.abs(dx) + Math.abs(dy));
+  const g = x.createLinearGradient(256-dx*distance,256-dy*distance,256+dx*distance,256+dy*distance);
+  g.addColorStop(0,from);g.addColorStop(1,to);x.fillStyle=g;x.fillRect(0,0,512,512);
+  x.fillStyle=ink;x.textAlign="center";x.textBaseline="middle";x.font=weight+" 300px "+family;
   x.fillText(name[0].toUpperCase(),256,278);
   return new Promise((resolve,reject)=>c.toBlob(blob=>blob?resolve(blob):reject(new Error("Could not create avatar.")),"image/png"));
 }
 
-export function createAccountAuth({sb,onReady,onSignedOut,saveRegistration,openSheet,closeSheets,toggleTheme}) {
+export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegistration,openSheet,closeSheets}) {
   const sheet=document.getElementById("form"), $=id=>document.getElementById(id);
+  const background = ["login-screen","home","list","dock","profile"].map($);
+  let backgroundInert = [];
   let state,busy=false,activeId=null,activating=null,epoch=0,returnFocus=null,pending=null;
   function reset(mode) {
     const n=new Date();
-    state={mode,step:0,username:"",pin:[null,null,null,null],date:{year:n.getFullYear()-25,month:n.getMonth()+1,day:n.getDate()},avatar:null,message:""};
+    state={mode,step:0,username:"",pin:[null,null,null,null],date:{year:n.getFullYear()-25,month:n.getMonth()+1,day:Math.min(n.getDate(),daysIn(n.getFullYear()-25,n.getMonth()+1))},avatar:null,message:""};
   }
   reset("login");
   const claimKey="wishlist.guest-claim";
@@ -79,37 +100,64 @@ export function createAccountAuth({sb,onReady,onSignedOut,saveRegistration,openS
   }
   function showMessage(value) {
     state.message=value;
-    const el=$("a-message");if(el){el.textContent=value;el.focus({preventScroll:true})}
+    const el=$("a-message");if(el){el.textContent=value;el.focus()}
   }
   const actionLabel=()=>state.mode==="login"?"Enter":state.step===2?"Add a Wish":"Next";
   function setBusy(v) {
     busy=v;sheet.setAttribute("aria-busy",String(v));
     sheet.querySelectorAll("button,input").forEach(el=>el.disabled=v);
-    sheet.querySelectorAll(".account-wheel").forEach(el=>el.tabIndex=v?-1:0);
+    sheet.querySelectorAll(".account-wheel").forEach(el=>{
+      el.tabIndex=v?-1:0;
+      el.setAttribute("aria-disabled",String(v));
+    });
     if($("a-submit"))$("a-submit").textContent=v?"Please wait…":actionLabel();
   }
   function updatePin() {
     $("a-pin-display").textContent=state.pin.map(n=>n===null?"○":n).join("  ");
+    $("a-pin-clear").disabled=state.pin.every(n=>n===null);
     $("a-submit").disabled=state.pin.includes(null)||!/^[a-z0-9_]{3,24}$/.test(state.username.trim().toLowerCase());
   }
   function updateAge() {
     const age=ageOf(state.date);
-    $("a-age-number").replaceChildren(createBalloonDigits(Math.max(0,Math.min(99,age)),"Age "+age));
-    $("a-submit").disabled=!validDate(state.date);
-    $("a-date-error").textContent=validDate(state.date)?"":"Choose a date that makes your age 0–99.";
+    const display = $("a-age-number");
+    const valid = validDate(state.date);
+    const label = valid ? "Age " + age : "Invalid birth date";
+    if (display.dataset.label !== label) {
+      display.dataset.label = label;
+      display.querySelector(".account-age-out")?.remove();
+      const current = display.querySelector(".balloon-digits");
+      if (current) {
+        current.classList.add("account-age-out");
+        current.setAttribute("aria-hidden", "true");
+        setTimeout(() => current.remove(), 240);
+      }
+      if (valid) display.append(createBalloonDigits(age,label));
+    }
+    $("a-submit").disabled=!valid;
+    $("a-date-error").textContent=valid?"":"Choose a date that makes your age 0–99.";
   }
   function updateAvatar() {
     const el=$("a-avatar-preview");if(!el)return;
     if(state.avatar?.kind==="photo"){el.style.background="var(--chip)";el.innerHTML='<img src="'+escape(state.avatar.url)+'" alt="Selected avatar">'}
     else if(state.avatar?.kind==="random"){
-      const [a,b,ink,font]=state.avatar.palette;
-      el.style.background="linear-gradient(135deg,"+a+","+b+")";el.style.color=ink;el.style.fontFamily=font;
+      const {from,to,ink,angle} = avatarGradients[state.avatar.gradient];
+      const {family,weight} = avatarFonts[state.avatar.font];
+      el.style.background="linear-gradient("+angle+"deg,"+from+","+to+")";
+      el.style.color=ink;el.style.fontFamily=family;el.style.fontWeight=weight;
       el.textContent=(state.username[0]||"?").toUpperCase();
-    }else{el.style.background="var(--chip)";el.textContent="+"}
+    }else{el.style.background="var(--chip)";el.textContent=""}
+    $("a-avatar-upload").classList.toggle("has-avatar", !!state.avatar);
+    $("a-submit").disabled=busy||!state.avatar;
   }
   function randomAvatar() {
     if(state.avatar?.url)URL.revokeObjectURL(state.avatar.url);
-    state.avatar={kind:"random",palette:palettes[Math.floor(Math.random()*palettes.length)]};updateAvatar();
+    if (pending) pending.avatarUrl = null;
+    state.avatar = {
+      kind:"random",
+      gradient:differentIndex(avatarGradients.length,state.avatar?.gradient),
+      font:differentIndex(avatarFonts.length,state.avatar?.font),
+    };
+    updateAvatar();
   }
   function render() {
     const register=state.mode==="register",step=state.step;
@@ -119,48 +167,70 @@ export function createAccountAuth({sb,onReady,onSignedOut,saveRegistration,openS
       ["Avatar","Upload an avatar or tap Random Avatar to create one."]
     ][step]:["Sign in","Enter your nickname and choose your 4-digit PIN."];
     sheet.classList.add("account-sheet");sheet.setAttribute("role","dialog");sheet.setAttribute("aria-modal","true");sheet.setAttribute("aria-labelledby","a-title");
-    let html='<div class="account-head"><div><h2 id="a-title">'+texts[0]+'</h2><p>'+texts[1]+'</p></div><button id="a-theme" type="button" aria-label="Switch light or dark theme">◐</button><button id="a-close" type="button" aria-label="Close account access">×</button></div>';
-    if(step===0)html+='<div class="account-credentials"><label class="account-name"><span class="sr-only">Nickname</span><input id="a-username" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" value="'+escape(state.username)+'" aria-describedby="a-name-help a-message"></label><p class="sr-only" id="a-name-help">3 to 24 Latin letters, digits, or underscores</p><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits"></div></div>';
+    let html='<div class="account-head"><div><h2 id="a-title">'+texts[0]+'</h2><p>'+texts[1]+'</p></div><button id="a-close" type="button" aria-label="Close account access">×</button></div>';
+    if(step===0)html+='<div class="account-credentials"><label class="account-name"><input id="a-username" type="text" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" value="'+escape(state.username)+'" aria-describedby="a-message"><span class="account-placeholder" aria-hidden="true"><i></i>Username</span></label><div class="account-pin-wheels" id="a-pin-wheels"></div><div class="account-pin-summary"><output class="account-pin-display" id="a-pin-display" aria-label="Selected PIN digits" aria-live="off"></output><button type="button" id="a-pin-clear" aria-label="Clear PIN"><span aria-hidden="true">×</span></button></div></div>';
     if(register&&step===1)html+='<div class="account-birthday"><div class="account-age" id="a-age-number" aria-live="polite"></div><div class="account-date-wheels" id="a-date-wheels"></div><p class="account-date-error" id="a-date-error" role="status"></p></div>';
     if(register&&step===2)html+='<div class="account-avatar-step"><button id="a-avatar-upload" type="button" aria-label="Upload an avatar"><span id="a-avatar-preview"></span><span class="account-avatar-plus" aria-hidden="true">+</span></button><input id="a-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button id="a-avatar-random" type="button">Random Avatar</button></div>';
     if(register)html+='<div class="account-progress" aria-label="Step '+(step+1)+' of 3">'+[0,1,2].map(i=>'<span class="'+(i===step?"current":"")+'"></span>').join("")+'</div>';
+    if(step!==0&&!pending)html+='<button class="account-back" id="a-back" type="button">Back</button>';
     html+='<p class="account-message" id="a-message" role="alert" tabindex="-1">'+escape(state.message)+'</p><button class="account-primary" id="a-submit" type="button">'+actionLabel()+'</button>';
-    html+=step===0?'<button class="account-switch" id="a-switch" type="button">'+(register?"Already have an account? Sign in":"or Create account")+'</button>':'<button class="account-back" id="a-back" type="button">Back</button>';
     sheet.innerHTML=html;
-    $("a-theme").onclick=toggleTheme;$("a-close").onclick=()=>{if(!busy)closeSheets()};$("a-submit").onclick=advance;
+    $("a-close").onclick=requestClose;$("a-submit").onclick=advance;
     if(step===0){
       $("a-username").oninput=e=>{state.username=e.target.value;updatePin()};
       $("a-username").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();advance()}};
-      $("a-switch").onclick=()=>{const name=state.username;reset(register?"login":"register");state.username=name;render()};
-      state.pin.forEach((v,i)=>$("a-pin-wheels").append(createWheel({label:"PIN digit "+(i+1)+" of 4",values:digits,value:v??5,loop:true,onChange(n,touched){if(touched){state.pin[i]=n;updatePin()}}}).element));
+      const wheels = state.pin.map((value,i) => createWheel({
+        label:"PIN digit "+(i+1)+" of 4",values:pinOptions,value,loop:true,
+        onChange(digit){state.pin[i]=digit;updatePin()},
+      }));
+      $("a-pin-wheels").append(...wheels.map(wheel=>wheel.element));
+      $("a-pin-clear").onclick=()=>{
+        state.pin.fill(null);
+        wheels.forEach(wheel=>wheel.setOptions(pinOptions,null));
+        updatePin();
+      };
       updatePin();
     }else if(step===1){
-      const now=new Date();let dayWheel;
-      const update=(part,v)=>{state.date[part]=v;state.date.day=Math.min(state.date.day,daysIn(state.date.year,state.date.month));if(part!=="day")dayWheel.setValue(state.date.day);updateAge()};
-      dayWheel=createWheel({label:"Birth day",values:Array.from({length:31},(_,i)=>({value:i+1,label:String(i+1)})),value:state.date.day,loop:true,onChange:v=>update("day",Math.min(v,daysIn(state.date.year,state.date.month)))});
+      const now=new Date();
+      const dayOptions = () => Array.from({length:daysIn(state.date.year,state.date.month)},(_,i)=>({value:i+1,label:String(i+1)}));
+      const dayWheel = createWheel({label:"Birth day",values:dayOptions(),value:state.date.day,loop:true,
+        onChange(day){state.date.day=day;updateAge()}});
+      const update = (part,value) => {
+        const previousLength = daysIn(state.date.year,state.date.month);
+        state.date[part]=value;
+        const length = daysIn(state.date.year,state.date.month);
+        if (length !== previousLength) {
+          state.date.day=Math.min(state.date.day,length);
+          dayWheel.setOptions(dayOptions(),state.date.day);
+        }
+        updateAge();
+      };
       const monthWheel=createWheel({label:"Birth month",values:months,value:state.date.month,loop:true,onChange:v=>update("month",v)});
       const years=Array.from({length:101},(_,i)=>({value:now.getFullYear()-100+i,label:String(now.getFullYear()-100+i)}));
       const yearWheel=createWheel({label:"Birth year",values:years,value:state.date.year,onChange:v=>update("year",v)});
       $("a-date-wheels").append(dayWheel.element,monthWheel.element,yearWheel.element);updateAge();
     }else{
-      if(!state.avatar)randomAvatar();else updateAvatar();
+      updateAvatar();
       $("a-avatar-random").onclick=randomAvatar;$("a-avatar-upload").onclick=()=>$("a-avatar-file").click();
       $("a-avatar-file").onchange=e=>{
         const file=e.target.files?.[0];if(!file)return;
         if(!/^image\/(jpeg|png|webp)$/.test(file.type)){showMessage("Choose a JPG, PNG, or WebP image.");return}
         if(state.avatar?.url)URL.revokeObjectURL(state.avatar.url);
+        if (pending) pending.avatarUrl = null;
         state.avatar={kind:"photo",file,url:URL.createObjectURL(file)};updateAvatar();
       };
     }
     if($("a-back"))$("a-back").onclick=()=>{state.message="";state.step--;render()};
     sheet.onkeydown=e=>{
-      if(e.key==="Escape"){e.preventDefault();if(!busy)closeSheets();return}
+      if(e.key==="Escape"){e.preventDefault();requestClose();return}
       if(e.key!=="Tab")return;
       const items=[...sheet.querySelectorAll("button:not([disabled]),input:not([disabled]):not([hidden]),.account-wheel[tabindex='0']")].filter(el=>el.offsetParent!==null);
-      if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus()}
+      if(!items.length){e.preventDefault();return}
+      if(e.shiftKey&&(document.activeElement===items[0]||document.activeElement===sheet)){e.preventDefault();items.at(-1).focus()}
       else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus()}
     };
-    ($("a-username")||$("a-date-wheels")?.firstElementChild||$("a-avatar-upload"))?.focus({preventScroll:true});
+    sheet.scrollTop=0;
+    sheet.focus({preventScroll:true});
   }
   async function advance() {
     if(busy)return;
@@ -173,12 +243,21 @@ export function createAccountAuth({sb,onReady,onSignedOut,saveRegistration,openS
       if(!validDate(state.date)){showMessage("Choose a date that makes your age 0–99.");return}
       state.step=2;state.message="";render();return;
     }
+    if(state.mode==="register"&&(!validDate(state.date)||!state.avatar))return;
     await submit();
   }
   async function submit() {
     setBusy(true);
     try{
-      if(state.mode==="register"&&!pending)await prepareClaim();
+      const register = state.mode === "register";
+      let image = null;
+      // Decode and crop the chosen photo before creating the account.
+      if (register && !pending?.avatarUrl) {
+        image = state.avatar.kind === "photo"
+          ? await preparePhoto(state.avatar.file)
+          : await avatarBlob(state.avatar,state.username);
+      }
+      if(register&&!pending)await prepareClaim();
       if(!pending){
         const raw="wishlist-pin-v1:"+state.username+":"+state.pin.join("");
         const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
@@ -193,23 +272,47 @@ export function createAccountAuth({sb,onReady,onSignedOut,saveRegistration,openS
         if(!result.data.session)throw new Error("Registration is unavailable. Please contact the site owner.");
         if(state.mode==="register"){
           const d=state.date;
-          pending={birthday:d.year+"-"+String(d.month).padStart(2,"0")+"-"+String(d.day).padStart(2,"0"),avatar:state.avatar,username:state.username};
+          pending={birthday:d.year+"-"+String(d.month).padStart(2,"0")+"-"+String(d.day).padStart(2,"0")};
         }
       }
-      const registration=pending?{birthday:pending.birthday,avatarBlob:await avatarBlob(pending.avatar,pending.username)}:null;
-      if(!await restore(registration))throw new Error("Your profile could not be loaded. Please try again.");
+      if (pending) pending.avatarBlob = image;
+      if(!await restore(pending))throw new Error("Your profile could not be loaded. Please try again.");
       pending=null;setBusy(false);closeSheets();
     }catch(error){showMessage(error.message||"Could not connect. Please try again.")}
     finally{setBusy(false)}
   }
+  function requestClose() {
+    if (busy) return;
+    const prompt = pending ? "Close this window? You can return to finish saving your profile."
+      : state.mode === "register" ? "Close registration? Your entries will be discarded."
+      : "Close the sign-in window?";
+    if (window.confirm(prompt)) closeSheets();
+  }
   const api={
-    restore,isBusy:()=>busy,
-    open(mode="login"){if(busy)return;returnFocus=document.activeElement;reset(mode==="register"?"register":"login");openSheet("form");render()},
-    closed(){if(state.avatar?.url)URL.revokeObjectURL(state.avatar.url);sheet.classList.remove("account-sheet");sheet.removeAttribute("role");sheet.removeAttribute("aria-modal");sheet.removeAttribute("aria-labelledby");sheet.onkeydown=null;sheet.innerHTML="";if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});returnFocus=null},
+    restore,isBusy:()=>busy,requestClose,
+    open(mode="login"){
+      if(busy)return;
+      returnFocus=document.activeElement;
+      if(!pending)reset(mode==="register"?"register":"login");
+      sheet.tabIndex=-1;
+      openSheet("form");
+      render();
+      backgroundInert=background.map(element=>element.inert);
+      background.forEach(element=>{element.inert=true});
+    },
+    closed(){
+      if(!pending&&state.avatar?.url)URL.revokeObjectURL(state.avatar.url);
+      sheet.classList.remove("account-sheet");
+      for(const attribute of ["role","aria-modal","aria-labelledby","tabindex","aria-busy"])sheet.removeAttribute(attribute);
+      sheet.onkeydown=null;sheet.innerHTML="";
+      if(!activeId)background.forEach((element,i)=>{element.inert=backgroundInert[i]});
+      if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
+      returnFocus=null;
+    },
     async logout(){if(busy)return;const previous=activeId;epoch++;activeId=null;const {error}=await sb.auth.signOut({scope:"local"});if(error){activeId=previous;throw error}await onSignedOut()},
   };
   sb.auth.onAuthStateChange(event=>{
-    if(["SIGNED_IN","USER_UPDATED"].includes(event))setTimeout(()=>{if(!busy)restore().catch(()=>{})},0);
+    if(["SIGNED_IN","USER_UPDATED"].includes(event))setTimeout(()=>{if(!busy&&!pending&&!sheet.classList.contains("account-sheet"))restore().catch(()=>{})},0);
     if(event==="SIGNED_OUT"&&activeId){epoch++;activeId=null;setTimeout(()=>onSignedOut(),0)}
   });
   return api;

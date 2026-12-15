@@ -600,17 +600,19 @@ const loginScreen = createLoginScreen({
 });
 const accountAuth = createAccountAuth({
   sb, openSheet, closeSheets,
-  toggleTheme(){ lsSet(MODE_KEY, isDark() ? "light" : "dark"); applyMode(); },
+  async preparePhoto(file){
+    try { return await shrink(file, 512, true); }
+    catch { throw new Error("Couldn't read that photo. Choose another image."); }
+  },
   async saveRegistration(user, profileId, registration){
-    const blob = registration.avatarBlob.type === "image/png"
-      ? registration.avatarBlob
-      : await shrink(registration.avatarBlob, 512, true);
-    const avatar_url = await uploadImage(blob, user.id);
+    if(!registration.avatarUrl) {
+      registration.avatarUrl = await uploadImage(registration.avatarBlob, user.id);
+    }
     const { error } = await sb.from("people").update({
       birthday: registration.birthday,
-      avatar_url,
-    }).eq("id", profileId);
-    if(error) throw error;
+      avatar_url: registration.avatarUrl,
+    }).eq("id", profileId).eq("user_id", user.id).select("id").single();
+    if(error) throw new Error("Couldn't save your profile. Please try again.");
   },
   async onReady(user, primaryProfile){
     sessionUserId = user.id; S.me = primaryProfile; S.authenticated = true;
@@ -878,7 +880,10 @@ function closeSheets(){
   $("scrim").classList.remove("on"); S.openId=null;
   if($("form").classList.contains("account-sheet")) accountAuth.closed();
 }
-$("scrim").onclick = () => closeSheets();
+$("scrim").onclick = () => {
+  if ($("form").classList.contains("account-sheet")) accountAuth.requestClose();
+  else closeSheets();
+};
 
 function openDetail(id, refresh){
   const it = S.items.find(i=>i.id===id); if(!it) return;
@@ -1128,7 +1133,7 @@ function shrink(file, max, square){
       const x = c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
       URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(), "image/jpeg", .86);
     };
-    img.onerror = rej; img.src = u;
+    img.onerror = () => { URL.revokeObjectURL(u); rej(); }; img.src = u;
   });
 }
 async function uploadImage(blob, ownerId = sessionUserId){
@@ -1140,6 +1145,7 @@ async function uploadImage(blob, ownerId = sessionUserId){
   return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
 document.addEventListener("paste", async e => {
+  if($("form").classList.contains("account-sheet")) return;
   if(!$("form").classList.contains("on") && !S.pfEditing) return;
   const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/"));
   if(!f) return;

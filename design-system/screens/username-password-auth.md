@@ -25,3 +25,7 @@ The first screen remains `login-welcome.md`. All interface text is English. The 
 ## User review
 
 Review four PIN wheels and leading zeroes; sign-in; 99-year boundary and future date; live age balloons; avatar upload and Random Avatar; returning sessions; sign-out; small viewport and dark theme. Project rules reserve builds, tests, browser/device checks, and screenshots for an explicit user request.
+
+The sheets open at the bottom inside the safe area. Opening a sheet focuses its container, so the keyboard only opens after the user chooses Username. The empty Username field shows a pulsing decorative caret. PIN wheels initialize to a dash and move continuously during drag, then snap to a row. Birthday wheels use smaller responsive text, and each age digit floats on its own timing. Reduced motion disables easing, levitation, and caret motion.
+
+The avatar starts empty and has no ring. Random Avatar chooses independently from 30 gradient variants and 30 type styles (10 font stacks in three weights). The final Add a Wish action is enabled after an avatar is chosen and creates or completes the profile. The close button, scrim, and Escape ask before closing. If profile saving fails after account creation, the final step remains available for retry in the current page.
