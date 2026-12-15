@@ -196,7 +196,7 @@ export function createAccountAuth({sb,onReady,onSignedOut,preparePhoto,saveRegis
       $("a-username").oninput=e=>{state.username=e.target.value;updatePin()};
       $("a-username").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();advance()}};
       const wheels = state.pin.map((value,i) => createWheel({
-        label:"PIN digit "+(i+1)+" of 4",rowHeight:36,edgeFade:3.5,values:pinOptions,value,loop:true,
+        label:"PIN digit "+(i+1)+" of 4",rowHeight:48,edgeFade:3.5,values:pinOptions,value,loop:true,
         onChange(digit){state.pin[i]=digit;updatePin()},
       }));
       $("a-pin-wheels").append(...wheels.map(wheel=>wheel.element));
